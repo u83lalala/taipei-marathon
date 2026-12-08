@@ -45,6 +45,9 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-o
 .bib .src{font-size:13px;opacity:.9}
 .sim{background:var(--card);border:1px dashed var(--acc);border-radius:14px;padding:12px 14px;display:grid;gap:6px;font-size:14px}
 .sim input{width:100%;accent-color:var(--acc);height:32px}
+.startbig{min-height:84px;border:0;border-radius:18px;background:var(--ink);color:var(--bg);font:inherit;font-size:26px;font-weight:700;display:grid;place-items:center;gap:2px;padding:12px;cursor:pointer;box-shadow:0 6px 0 var(--acc)}
+.startbig:active{transform:translateY(3px);box-shadow:0 3px 0 var(--acc)}
+.startbig small{font-size:13px;font-weight:500;opacity:.8}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(max-width:420px){.grid2{grid-template-columns:minmax(0,1fr)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:4px;align-content:start}
@@ -99,6 +102,8 @@ tr.past td{color:var(--mute)}
     <input type="range" id="simR" min="-900" max="11400" step="30" value="4500" aria-label="模擬鳴槍後時間">
     <p class="note">比賽當天 05:00 起會自動切到即時。預覽中的校正不會存下來。</p>
   </div>
+
+  <button class="startbig" id="stTop" hidden>我現在過起點<small>跨過起跑地墊時按，按完這顆會收到下面</small></button>
 
   <section class="bib" aria-live="polite">
     <div class="row">
@@ -244,8 +249,8 @@ svg.innerHTML = LAND.map(([n,la,lo])=>{const [x,y]=geo(la,lo);return `<text x="$
 const KEY='tpm26-v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
-const live = Object.assign({start:GUN, anchor:null, prev:null, gpsCorr:0}, load());
-const sim = {start:GUN, anchor:null, prev:null, gpsCorr:0};
+const live = Object.assign({start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false}, load());
+const sim = {start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false};
 let mode = Date.now() < LIVE_FROM ? 'sim' : 'live';
 let gps = null; // {km, ts}
 const S = () => mode==='live' ? live : sim;
@@ -322,6 +327,7 @@ function render(){
     return `<tr class="${k<=e.km?'past':''}"><td class="num">${k}</td><td class="num">${hms(lt)}</td><td class="num">${clock(a)}</td><td class="num">${e.how==='plan'||e.how==='start'?'—':(off>0?'+':'')+Math.round(off)+' 秒'}</td></tr>`; }).join('')
     + `<tr><td>終點</td><td class="num">${hms(FINISH)}</td><td class="num">${clock(st.start+(FINISH+off)*1000)}</td><td></td></tr>`;
 
+  $('stTop').hidden = st.marked || t >= GUN + 3600000 || (mode==='live' && t < LIVE_FROM);
   $('simT').textContent = '鳴槍後 ' + hms((t-GUN)/1000);
   if (document.activeElement !== $('stIn')) $('stIn').value = clock(st.start);
 }
@@ -344,8 +350,10 @@ $('kms').innerHTML = marks.map(k => { const cut = CUTS.some(c=>c.km===k); return
 $('kms').onclick = ev => { const b = ev.target.closest('button'); if (b) calib(Number(b.dataset.k)); };
 $('kmGo').onclick = () => { const v = parseFloat($('kmIn').value); if (isNaN(v)) { toast('先輸入公里數'); return; } calib(v); $('kmIn').value=''; };
 $('undo').onclick = () => { const st=S(); if (!st.prev) { toast('沒有可以復原的校正'); return; } st.anchor=st.prev.anchor; st.gpsCorr=st.prev.gpsCorr; st.prev=null; if (st===live) save(); render(); toast('已復原上一次校正'); };
-$('stNow').onclick = () => { const st=S(); st.start = now(); st.anchor=null; st.prev=null; st.gpsCorr=0; if (st===live) save(); render(); toast('起點時間已設為 '+clock(st.start)); };
-$('stIn').onchange = () => { const v=$('stIn').value; if(!v) return; const [h,m,s=0]=v.split(':').map(Number); const st=S(); st.start = GUN + ((h-7)*3600 + m*60 + s)*1000; if (st===live) save(); render(); };
+const markStart = () => { const st=S(); st.start = now(); st.anchor=null; st.prev=null; st.gpsCorr=0; st.marked=true; if (st===live) save(); render(); toast('起點時間已設為 '+clock(st.start)); };
+$('stNow').onclick = markStart;
+$('stTop').onclick = markStart;
+$('stIn').onchange = () => { const v=$('stIn').value; if(!v) return; const [h,m,s=0]=v.split(':').map(Number); const st=S(); st.start = GUN + ((h-7)*3600 + m*60 + s)*1000; st.marked=true; if (st===live) save(); render(); };
 
 let lock = null;
 $('wake').onclick = async () => {
