@@ -267,8 +267,9 @@ function estimate(st, t){
     const km = Math.max(0,Math.min(TOTAL, gps.km + st.gpsCorr));
     return {km, chip, off: chip - P(km), how:'gps'};
   }
-  const off = st.anchor ? (st.anchor.t - st.start)/1000 - P(st.anchor.km) : 0;
-  return {km: Math.max(0,Math.min(TOTAL, Pinv(chip - off))), chip, off, how: st.anchor ? 'cal' : 'plan'};
+  const a = [st.anchor, mode==='live' ? st.gpsLast : null].filter(x => x && x.t >= st.start).sort((x,y) => y.t-x.t)[0];
+  const off = a ? (a.t - st.start)/1000 - P(a.km) : 0;
+  return {km: Math.max(0,Math.min(TOTAL, Pinv(chip - off))), chip, off, how: !a ? 'plan' : a===st.anchor ? 'cal' : 'gpslast', a};
 }
 
 function render(){
@@ -283,7 +284,7 @@ function render(){
   $('km').innerHTML = e.km.toFixed(2)+'<small>km</small>';
   $('railFill').style.width = (e.km/TOTAL*100)+'%';
   $('left').textContent = e.km >= TOTAL ? '完賽！' : '剩 '+(TOTAL-e.km).toFixed(2)+' km';
-  $('src').textContent = {start:'還沒起跑', plan:'依配速計畫推算（尚未校正）', cal:`依 ${st.anchor?.km} km 牌校正後推算`, gps:'GPS 定位'+(st.gpsCorr?`（已校正 ${st.gpsCorr>0?'+':''}${st.gpsCorr.toFixed(2)} km）`:'')}[e.how];
+  $('src').textContent = {start:'還沒起跑', plan:'依配速計畫推算（尚未校正）', cal:`依 ${st.anchor?.km} km 牌校正後推算`, gpslast:`GPS 暫時沒訊號，從 ${e.a ? clockHM(e.a.t) : ''} 的位置照配速推算`, gps:'GPS 定位'+(st.gpsCorr?`（已校正 ${st.gpsCorr>0?'+':''}${st.gpsCorr.toFixed(2)} km）`:'')}[e.how];
 
   // vs plan
   const off = e.off;
@@ -372,7 +373,7 @@ if (navigator.geolocation) {
   try {
     navigator.geolocation.watchPosition(pos => {
       const b = project(pos.coords.latitude, pos.coords.longitude);
-      if (b.dist < 250) { gps = {km:b.km, ts:Date.now()}; $('gpsNote').textContent = `GPS：已連上（誤差約 ${Math.round(pos.coords.accuracy)} m）。仍建議經過距離牌時按一下校正。`; }
+      if (b.dist < 250) { gps = {km:b.km, ts:Date.now()}; live.gpsLast = {km: Math.max(0,Math.min(TOTAL, b.km + live.gpsCorr)), t: Date.now()}; save(); $('gpsNote').textContent = `GPS：已連上（誤差約 ${Math.round(pos.coords.accuracy)} m）。仍建議經過距離牌時按一下校正。`; }
       else $('gpsNote').textContent = `GPS：已連上，但你離賽道 ${Math.round(b.dist)} m，暫時不用 GPS 推算。`;
       render();
     }, () => { $('gpsNote').textContent = 'GPS：這個頁面拿不到定位，改用「配速計畫 + 距離牌校正」推算。'; }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
