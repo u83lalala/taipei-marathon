@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>台北半馬進度表</title>
+<meta name="claude:search" content="A race-day progress board for the 2026 Taipei half marathon. It shows the clock and time since the start, estimated distance run, the next water station, the next cut-off point with time left, and a drawn course map with the runner's position. The runner corrects the distance by tapping the official km sign they are passing. Looks like a bold sports bib with big numbers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/*
+VOICE: race-day instrument, glanceable mid-stride, big numbers, no chatter.
+IDEA: the race bib + course map pinned to the runner's shirt.
+PICTURE: big distance number over a progress rail, then the drawn course with a live dot.
+COLOUR and TYPE: course orange-red, deep course-blue ink, white; Barlow Condensed numerals + Noto Sans TC.
+LAYOUT: one column, status first, then next targets, map, calibration, plan.
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f7f9,#0d1420);--card:light-dark(#ffffff,#162030);--ink:light-dark(#11243d,#e9eef6);
+--mute:light-dark(#5d6b80,#92a0b5);--line:light-dark(#dfe4eb,#26334a);--acc:light-dark(#e8542a,#ff6a3d);
+--accsoft:light-dark(#fbd9cd,#4a2418);--blue:light-dark(#2f6fb5,#5fa2e8);--ok:light-dark(#1f8a4c,#3ccf7c);
+--warn:light-dark(#c98200,#f0b43c);--bad:light-dark(#c62828,#ff5c5c);--road:light-dark(#e3e7ee,#1e2a3d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:720px;margin:0 auto;padding-block:12px 40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:14px}
+.num{font-family:"Barlow Condensed","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.01em}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.top h1{font-size:18px;margin:0;font-weight:700}
+.modes{display:flex;gap:6px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:14px;min-height:40px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.bib{background:var(--acc);color:#fff;border-radius:18px;padding:16px 18px 18px;display:grid;gap:10px}
+.bib .row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.lbl{font-size:13px;opacity:.85}
+.clock{font-size:34px;font-weight:700;line-height:1}
+.elapsed{font-size:34px;font-weight:700;line-height:1;text-align:right}
+.km{font-size:clamp(76px,22vw,128px);font-weight:800;line-height:.9}
+.km small{font-size:.32em;font-weight:700;margin-left:4px}
+.rail{position:relative;height:14px;background:rgba(255,255,255,.3);border-radius:7px}
+.rail i{position:absolute;inset:0 auto 0 0;background:#fff;border-radius:7px}
+.rail b{position:absolute;top:-4px;width:3px;height:22px;background:#11243d;border-radius:2px}
+.bib .src{font-size:13px;opacity:.9}
+.sim{background:var(--card);border:1px dashed var(--acc);border-radius:14px;padding:12px 14px;display:grid;gap:6px;font-size:14px}
+.sim input{width:100%;accent-color:var(--acc);height:32px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:420px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:4px;align-content:start}
+.card h2{font-size:14px;margin:0;color:var(--mute);font-weight:500}
+.big{font-size:44px;font-weight:700;line-height:1}
+.big small{font-size:.45em;margin-left:3px}
+.sub{font-size:14px;color:var(--mute)}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700;color:#fff;justify-self:start}
+.g{background:var(--ok)}.w{background:var(--warn)}.r{background:var(--bad)}
+.plan{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.map{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.map svg{display:block;width:100%;height:auto}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:8px 14px 12px;font-size:13px;color:var(--mute)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px;background:var(--c)}
+.cal{display:grid;gap:10px}
+.kms{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.kms button,.btn{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
+.kms button.cut{border-color:var(--bad);color:var(--bad)}
+.kms button .num{font-size:22px;display:block;line-height:1}
+.kms button em{font-style:normal;font-size:11px;font-weight:500}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink);padding:0 16px}
+.line{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.line input{font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:48px;width:8.5em}
+.line .btn{padding:0 14px}
+.note{font-size:13px;color:var(--mute);margin:0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:7px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-size:13px;color:var(--mute);font-weight:500}
+tr.past td{color:var(--mute)}
+.scroll{overflow-x:auto}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@keyframes pulse{0%{r:14;opacity:.6}100%{r:34;opacity:0}}
+.halo{animation:pulse 1.6s ease-out infinite}
+@media(prefers-reduced-motion:reduce){.halo{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>2026 臺北馬拉松・半馬</h1>
+    <div class="modes">
+      <button class="chip" id="mLive" aria-pressed="false">即時</button>
+      <button class="chip" id="mSim" aria-pressed="false">預覽</button>
+      <button class="chip" id="wake" aria-pressed="false">螢幕常亮</button>
+    </div>
+  </div>
+
+  <div class="sim" id="simBox" hidden>
+    <div class="line" style="justify-content:space-between"><b>預覽模式：拖動看比賽中的樣子</b><span class="num" id="simT"></span></div>
+    <input type="range" id="simR" min="-900" max="11400" step="30" value="4500" aria-label="模擬鳴槍後時間">
+    <p class="note">比賽當天 05:00 起會自動切到即時。預覽中的校正不會存下來。</p>
+  </div>
+
+  <section class="bib" aria-live="polite">
+    <div class="row">
+      <div><div class="lbl">現在時間</div><div class="clock num" id="now">--:--:--</div></div>
+      <div><div class="lbl" id="elLbl">我的計時</div><div class="elapsed num" id="el">--</div></div>
+    </div>
+    <div><div class="lbl">已跑距離（估）</div><div class="km num" id="km">0.00<small>km</small></div></div>
+    <div class="rail" id="rail"><i id="railFill"></i></div>
+    <div class="row src"><span id="src">依配速計畫推算</span><span class="num" id="left">剩 21.10 km</span></div>
+  </section>
+
+  <div class="card plan">
+    <div><h2>和配速計畫比</h2><div class="big num" id="vs">±0<small>秒</small></div></div>
+    <div class="sub" id="vsTxt" style="max-width:20em">尚未校正，先假設你照計畫跑。</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>下一個水站</h2>
+      <div class="big num" id="wDist">–</div>
+      <div class="sub" id="wInfo">–</div>
+    </div>
+    <div class="card">
+      <h2>下一個關門點</h2>
+      <div class="big num" id="cDist">–</div>
+      <div class="sub" id="cInfo">–</div>
+      <span class="pill" id="cPill" hidden></span>
+    </div>
+  </div>
+
+  <div class="map">
+    <svg id="svg" viewBox="0 0 1000 1000" role="img" aria-label="半馬路線圖與目前位置"></svg>
+    <div class="legend">
+      <span style="--c:var(--acc)">已跑</span><span style="--c:var(--blue)">水站</span><span style="--c:var(--bad)">關門點</span><span style="--c:var(--ink)">我</span>
+    </div>
+  </div>
+
+  <div class="card cal">
+    <h2>用官方距離牌校正：經過哪塊牌子就按哪個</h2>
+    <div class="kms" id="kms"></div>
+    <div class="line">
+      <input id="kmIn" type="number" inputmode="decimal" step="0.1" min="0" max="21.1" placeholder="例 8.3">
+      <button class="btn pri" id="kmGo">我現在在這裡</button>
+      <button class="btn" id="undo">復原</button>
+    </div>
+    <h2 style="margin-top:6px">我跨過起跑線的時間</h2>
+    <div class="line">
+      <input id="stIn" type="time" step="1" value="07:00:00">
+      <button class="btn pri" id="stNow">我現在過起點</button>
+    </div>
+    <p class="note" id="gpsNote">GPS：偵測中…</p>
+  </div>
+
+  <div class="card">
+    <h2>關門點（大會時間，從 07:00 鳴槍算）</h2>
+    <div class="scroll"><table><thead><tr><th>地點</th><th>km</th><th>關門</th><th>預計到</th><th>餘裕</th></tr></thead><tbody id="cutT"></tbody></table></div>
+  </div>
+
+  <div class="card">
+    <h2>我的配速計畫</h2>
+    <div class="scroll"><table><thead><tr><th>水站 km</th><th>離站（晶片）</th><th>預計時刻</th><th>和計畫差</th></tr></thead><tbody id="planT"></tbody></table></div>
+    <p class="note">5 km 水站不停，之後每站停 60 秒。終點 2:58:40。關門資料取自大會規程整理，請以現場公告為準。</p>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const TOTAL = 21.0975;
+const GUN = Date.parse('2026-12-20T07:00:00+08:00');
+const LIVE_FROM = Date.parse('2026-12-20T05:00:00+08:00');
+const hm = s => { const [h,m] = s.split(':').map(Number); return GUN + ((h-7)*60 + m)*60000; };
+const CUTS = [
+  {km:7.1, name:'中山南路・凱達格蘭大道', at:hm('08:00'), t:'08:00'},
+  {km:11.1, name:'中山橋下橋處', at:hm('08:34'), t:'08:34'},
+  {km:17.9, name:'堤頂大道（麥帥二橋旁）', at:hm('09:32'), t:'09:32'},
+  {km:TOTAL, name:'終點・南京東路四段', at:hm('10:00'), t:'10:00'}
+];
+// [km, leave chip seconds, stop seconds]; 5 km water: run through, the rest stop 60 s
+const LEAVE = [[2.5,1268,0],[5,2520,0],[7.5,3788,60],[10,5055,60],[12.5,6358,60],[15,7625,60],[17.5,8928,60],[20,10195,60]];
+const WATER = [5,7.5,10,12.5,15,17.5,20];
+const FINISH = 10720;
+const PLAN = [[0,0]];
+LEAVE.forEach(([k,t,s]) => { if (s) PLAN.push([k,t-s]); PLAN.push([k,t]); });
+PLAN.push([TOTAL,FINISH]);
+const P = km => { // plan chip seconds on arriving at km
+  if (km <= 0) return 0;
+  for (let i=1;i<PLAN.length;i++){ const [k1,t1]=PLAN[i], [k0,t0]=PLAN[i-1];
+    if (km <= k1 && k1 > k0) return t0 + (km-k0)/(k1-k0)*(t1-t0); }
+  return PLAN[PLAN.length-1][1];
+};
+const Pinv = s => {
+  if (s <= 0) return 0;
+  for (let i=1;i<PLAN.length;i++){ const [k1,t1]=PLAN[i], [k0,t0]=PLAN[i-1];
+    if (s <= t1) return k1===k0 ? k0 : k0 + (s-t0)/(t1-t0)*(k1-k0); }
+  return TOTAL;
+};
+
+// course polyline (approximate, from the official street sequence) with km anchors
+const R = [
+ [25.0375,121.5636,0],[25.0377,121.5575],[25.0380,121.5487],[25.0381,121.5437],[25.0383,121.5375],[25.0385,121.5330],
+ [25.0387,121.5232],[25.0352,121.5231],[25.0322,121.5229],[25.0292,121.5226],[25.0286,121.5200],[25.0290,121.5176],
+ [25.0330,121.5180],[25.0365,121.5182],[25.0395,121.5186,7.1],[25.0420,121.5190],[25.0466,121.5203],[25.0530,121.5222],
+ [25.0601,121.5230],[25.0633,121.5225],[25.0665,121.5224],[25.0698,121.5232],[25.0732,121.5242],[25.0750,121.5267,11.1],
+ [25.0759,121.5268],[25.0767,121.5266],[25.0778,121.5288],[25.0781,121.5325],[25.0795,121.5390],[25.0806,121.5455],
+ [25.0818,121.5505],[25.0828,121.5560],[25.0822,121.5640],[25.0800,121.5705],[25.0765,121.5735],[25.0715,121.5745],
+ [25.0655,121.5758],[25.0592,121.5770,17.9],[25.0548,121.5778],[25.0528,121.5745],[25.0517,121.5690],[25.0514,121.5630],
+ [25.0515,121.5575],[25.0516,121.5525,TOTAL]
+];
+const LAT0 = 25.055, KX = 111320*Math.cos(LAT0*Math.PI/180), KY = 110540;
+const XY = R.map(([la,lo]) => [(lo-121.545)*KX, (LAT0-la)*KY]); // metres
+const cum = [0]; for (let i=1;i<XY.length;i++) cum.push(cum[i-1] + Math.hypot(XY[i][0]-XY[i-1][0], XY[i][1]-XY[i-1][1]));
+const anc = R.map((p,i)=>[i,p[2]]).filter(a=>a[1]!==undefined);
+const KM = R.map((_,i) => { for (let j=1;j<anc.length;j++){ const [ia,ka]=anc[j-1],[ib,kb]=anc[j]; if (i<=ib) return ka + (cum[i]-cum[ia])/(cum[ib]-cum[ia])*(kb-ka); } return TOTAL; });
+const at = km => { km=Math.max(0,Math.min(TOTAL,km));
+  for (let i=1;i<KM.length;i++) if (km<=KM[i]) { const f=(km-KM[i-1])/(KM[i]-KM[i-1]||1); return [XY[i-1][0]+f*(XY[i][0]-XY[i-1][0]), XY[i-1][1]+f*(XY[i][1]-XY[i-1][1]), i]; }
+  return [...XY[XY.length-1], XY.length-1]; };
+
+// map drawing
+const xs = XY.map(p=>p[0]), ys = XY.map(p=>p[1]);
+const pad = 125, minX=Math.min(...xs), minY=Math.min(...ys), sc = (1000-2*pad)/Math.max(Math.max(...xs)-minX, Math.max(...ys)-minY);
+const V = ([x,y]) => [pad+(x-minX)*sc, pad+(y-minY)*sc];
+const svg = document.getElementById('svg');
+const H = Math.round(pad*2 + (Math.max(...ys)-minY)*sc); svg.setAttribute('viewBox', `0 0 1000 ${H}`);
+const pts = XY.map(V);
+const d = arr => arr.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join('');
+const geo = (la,lo) => V([(lo-121.545)*KX,(LAT0-la)*KY]);
+const LAND = [['市府',25.0405,121.5650],['中正紀念堂',25.0346,121.5216],['台北車站',25.0478,121.5160],['圓山',25.0800,121.5225],['大直',25.0840,121.5445],['美麗華',25.0860,121.5575],['松山機場',25.0660,121.5520],['彩虹橋',25.0505,121.5800]];
+const tick = [5,10,15,20].map(k=>{ const [x,y]=V(at(k)); return `<circle cx="${x}" cy="${y}" r="7" fill="var(--card)" stroke="var(--ink)" stroke-width="3"/><text x="${x+14}" y="${y-12}" font-size="30" font-weight="700" fill="var(--ink)" class="num">${k}K</text>`; }).join('');
+const water = WATER.map(k=>{ const [x,y]=V(at(k)); return `<circle cx="${x}" cy="${y}" r="11" fill="var(--blue)" stroke="var(--card)" stroke-width="3"/>`; }).join('');
+const cuts = CUTS.slice(0,3).map(c=>{ const [x,y]=V(at(c.km)); return `<rect x="${x-11}" y="${y-11}" width="22" height="22" fill="var(--bad)" stroke="var(--card)" stroke-width="3"/><text x="${x-18}" y="${y+10}" text-anchor="end" font-size="28" font-weight="700" fill="var(--bad)" class="num">${c.t}</text>`; }).join('');
+const [sx,sy]=pts[0], [fx,fy]=pts[pts.length-1];
+svg.innerHTML = LAND.map(([n,la,lo])=>{const [x,y]=geo(la,lo);return `<text x="${x}" y="${y}" font-size="26" fill="var(--mute)" text-anchor="middle">${n}</text>`}).join('')
+ + `<path d="${d(pts)}" fill="none" stroke="var(--road)" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>`
+ + `<path d="${d(pts)}" fill="none" stroke="var(--accsoft)" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>`
+ + `<path id="done" fill="none" stroke="var(--acc)" stroke-width="11" stroke-linejoin="round" stroke-linecap="round"/>`
+ + tick + water + cuts
+ + `<text x="${sx}" y="${sy+42}" font-size="28" font-weight="700" fill="var(--ink)" text-anchor="middle">起點</text>`
+ + `<circle cx="${fx}" cy="${fy}" r="13" fill="var(--ink)"/><text x="${fx}" y="${fy-24}" font-size="28" font-weight="700" fill="var(--ink)" text-anchor="middle">終點</text>`
+ + `<circle id="halo" class="halo" r="14" fill="var(--ink)"/><circle id="me" r="14" fill="var(--ink)" stroke="var(--card)" stroke-width="5"/>`;
+
+// state
+const KEY='tpm26-v1';
+const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
+const live = Object.assign({start:GUN, anchor:null, prev:null, gpsCorr:0}, load());
+const sim = {start:GUN, anchor:null, prev:null, gpsCorr:0};
+let mode = Date.now() < LIVE_FROM ? 'sim' : 'live';
+let gps = null; // {km, ts}
+const S = () => mode==='live' ? live : sim;
+const now = () => mode==='live' ? Date.now() : GUN + Number(document.getElementById('simR').value)*1000;
+
+const $ = id => document.getElementById(id);
+const pad2 = n => String(n).padStart(2,'0');
+const hms = s => { const neg=s<0; s=Math.abs(Math.round(s)); return (neg?'-':'')+Math.floor(s/3600)+':'+pad2(Math.floor(s/60)%60)+':'+pad2(s%60); };
+const ms = s => { const neg=s<0; s=Math.abs(Math.round(s)); return (neg?'-':'')+(s>=3600?Math.floor(s/3600)+':':'')+(s>=3600?pad2(Math.floor(s/60)%60):Math.floor(s/60))+':'+pad2(s%60); };
+const TZ = {timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'};
+const clock = t => new Date(t).toLocaleTimeString('zh-TW',TZ);
+const clockHM = t => new Date(t).toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit'});
+const toast = m => { const e=$('toast'); e.textContent=m; e.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>e.classList.remove('on'),1800); };
+
+function estimate(st, t){
+  const chip = (t - st.start)/1000;
+  if (chip <= 0) return {km:0, chip, off:0, how:'start'};
+  if (mode==='live' && gps && Date.now()-gps.ts < 30000) {
+    const km = Math.max(0,Math.min(TOTAL, gps.km + st.gpsCorr));
+    return {km, chip, off: chip - P(km), how:'gps'};
+  }
+  const off = st.anchor ? (st.anchor.t - st.start)/1000 - P(st.anchor.km) : 0;
+  return {km: Math.max(0,Math.min(TOTAL, Pinv(chip - off))), chip, off, how: st.anchor ? 'cal' : 'plan'};
+}
+
+function render(){
+  const st = S(), t = now(), e = estimate(st, t);
+  $('now').textContent = clock(t);
+  if (e.chip < 0) {
+    const toGun = (GUN - t)/1000;
+    $('elLbl').textContent = toGun > 0 ? '距鳴槍' : '距我過起點';
+    const s = toGun > 0 ? toGun : -e.chip;
+    $('el').textContent = s > 86400 ? Math.floor(s/86400)+'天 '+hms(s%86400) : hms(s);
+  } else { $('elLbl').textContent = '我的計時（晶片）'; $('el').textContent = hms(e.chip); }
+  $('km').innerHTML = e.km.toFixed(2)+'<small>km</small>';
+  $('railFill').style.width = (e.km/TOTAL*100)+'%';
+  $('left').textContent = e.km >= TOTAL ? '完賽！' : '剩 '+(TOTAL-e.km).toFixed(2)+' km';
+  $('src').textContent = {start:'還沒起跑', plan:'依配速計畫推算（尚未校正）', cal:`依 ${st.anchor?.km} km 牌校正後推算`, gps:'GPS 定位'+(st.gpsCorr?`（已校正 ${st.gpsCorr>0?'+':''}${st.gpsCorr.toFixed(2)} km）`:'')}[e.how];
+
+  // vs plan
+  const off = e.off;
+  $('vs').innerHTML = (Math.abs(off)<1?'±0':(off>0?'慢 ':'快 ')+ms(Math.abs(off)))+'<small>'+(Math.abs(off)>=60?'':'秒')+'</small>';
+  $('vs').style.color = off > 30 ? 'var(--bad)' : off < -5 ? 'var(--ok)' : 'var(--ink)';
+  $('vsTxt').textContent = e.how==='plan'||e.how==='start' ? '尚未校正，先假設你照計畫跑。經過距離牌時按一下下面的按鈕。' : off>0 ? '比計畫落後，下面的預計時刻都已經算進去。' : '比計畫超前，保持就好。';
+
+  // next water
+  const arr = k => st.start + (P(k) + off)*1000;
+  const w = WATER.find(k => k > e.km + 0.01);
+  if (w) { $('wDist').innerHTML = (w-e.km).toFixed(2)+'<small>km</small>'; $('wInfo').textContent = `${w} km 水站・約 ${clockHM(arr(w))} 到（再 ${ms(Math.max(0,(arr(w)-t)/1000))}）`; }
+  else { $('wDist').textContent = '—'; $('wInfo').textContent = '後面沒有水站了，衝！'; }
+
+  // next cutoff
+  const c = CUTS.find(x => x.km > e.km + 0.005);
+  const pill = $('cPill');
+  if (c) {
+    const left = (c.at - t)/1000, margin = (c.at - arr(c.km))/1000;
+    $('cDist').innerHTML = (c.km-e.km).toFixed(2)+'<small>km</small>';
+    $('cInfo').textContent = `${c.name}（${c.km} km）${c.t} 關門・還有 ${left>0?ms(left):'已關門'}`;
+    pill.hidden = false;
+    pill.className = 'pill ' + (margin < 0 ? 'r' : margin < 180 ? 'w' : 'g');
+    pill.textContent = margin < 0 ? `照這速度會晚 ${ms(-margin)}` : `預計提早 ${ms(margin)} 通過`;
+  } else { $('cDist').textContent='—'; $('cInfo').textContent='關門點都過了'; pill.hidden=true; }
+
+  // map
+  const [mx,my,mi] = at(e.km), [vx,vy] = V([mx,my]);
+  $('done').setAttribute('d', e.km>0 ? d([...pts.slice(0,mi), [vx,vy]]) : '');
+  for (const id of ['me','halo']) { $(id).setAttribute('cx',vx); $(id).setAttribute('cy',vy); }
+
+  // tables
+  $('cutT').innerHTML = CUTS.map(x => { const a=arr(x.km), m=(x.at-a)/1000;
+    return `<tr class="${x.km<=e.km?'past':''}"><td>${x.name}</td><td class="num">${x.km.toFixed(1)}</td><td class="num">${x.t}</td><td class="num">${clock(a)}</td><td class="num" style="color:var(--${m<0?'bad':m<180?'warn':'ok'});font-weight:700">${m<0?'晚 ':'+'}${ms(Math.abs(m))}</td></tr>`; }).join('');
+  $('planT').innerHTML = LEAVE.map(([k,lt]) => { const a = st.start + (lt+off)*1000;
+    return `<tr class="${k<=e.km?'past':''}"><td class="num">${k}</td><td class="num">${hms(lt)}</td><td class="num">${clock(a)}</td><td class="num">${e.how==='plan'||e.how==='start'?'—':(off>0?'+':'')+Math.round(off)+' 秒'}</td></tr>`; }).join('')
+    + `<tr><td>終點</td><td class="num">${hms(FINISH)}</td><td class="num">${clock(st.start+(FINISH+off)*1000)}</td><td></td></tr>`;
+
+  $('simT').textContent = '鳴槍後 ' + hms((t-GUN)/1000);
+  if (document.activeElement !== $('stIn')) $('stIn').value = clock(st.start);
+}
+
+// controls
+const setMode = m => { mode = m; $('mLive').setAttribute('aria-pressed', m==='live'); $('mSim').setAttribute('aria-pressed', m==='sim'); $('simBox').hidden = m!=='sim'; render(); };
+$('mLive').onclick = () => setMode('live');
+$('mSim').onclick = () => setMode('sim');
+$('simR').oninput = render;
+
+const calib = km => {
+  const st = S(), t = now(); km = Math.max(0, Math.min(TOTAL, km));
+  st.prev = {anchor: st.anchor, gpsCorr: st.gpsCorr};
+  st.anchor = {km, t};
+  if (mode==='live' && gps && Date.now()-gps.ts < 30000) st.gpsCorr = km - gps.km;
+  if (st===live) save(); render(); toast(`已校正：${km} km @ ${clock(t)}`);
+};
+const marks = [...new Set([...LEAVE.map(r=>r[0]), ...CUTS.slice(0,3).map(c=>c.km)])].sort((a,b)=>a-b);
+$('kms').innerHTML = marks.map(k => { const cut = CUTS.some(c=>c.km===k); return `<button class="${cut?'cut':''}" data-k="${k}"><span class="num">${k}</span><em>${cut?'關門點':WATER.includes(k)?'水站':'距離牌'}</em></button>`; }).join('');
+$('kms').onclick = ev => { const b = ev.target.closest('button'); if (b) calib(Number(b.dataset.k)); };
+$('kmGo').onclick = () => { const v = parseFloat($('kmIn').value); if (isNaN(v)) { toast('先輸入公里數'); return; } calib(v); $('kmIn').value=''; };
+$('undo').onclick = () => { const st=S(); if (!st.prev) { toast('沒有可以復原的校正'); return; } st.anchor=st.prev.anchor; st.gpsCorr=st.prev.gpsCorr; st.prev=null; if (st===live) save(); render(); toast('已復原上一次校正'); };
+$('stNow').onclick = () => { const st=S(); st.start = now(); st.anchor=null; st.prev=null; st.gpsCorr=0; if (st===live) save(); render(); toast('起點時間已設為 '+clock(st.start)); };
+$('stIn').onchange = () => { const v=$('stIn').value; if(!v) return; const [h,m,s=0]=v.split(':').map(Number); const st=S(); st.start = GUN + ((h-7)*3600 + m*60 + s)*1000; if (st===live) save(); render(); };
+
+let lock = null;
+$('wake').onclick = async () => {
+  try { if (lock) { await lock.release(); lock=null; } else { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release',()=>{lock=null;$('wake').setAttribute('aria-pressed','false');}); } }
+  catch(e){ toast('這裡不能保持螢幕常亮，請到手機設定調長自動鎖定'); }
+  $('wake').setAttribute('aria-pressed', !!lock);
+};
+
+// GPS (works when the page is opened somewhere that allows location)
+function project(la, lo){
+  const p = [(lo-121.545)*KX, (LAT0-la)*KY];
+  const ref = estimate(live, Date.now()).km;
+  let best=null;
+  for (let i=1;i<XY.length;i++){
+    const a=XY[i-1], b=XY[i], vx=b[0]-a[0], vy=b[1]-a[1], L=vx*vx+vy*vy;
+    const f = Math.max(0, Math.min(1, ((p[0]-a[0])*vx + (p[1]-a[1])*vy)/L));
+    const dist = Math.hypot(a[0]+f*vx-p[0], a[1]+f*vy-p[1]), km = KM[i-1]+f*(KM[i]-KM[i-1]);
+    const okWin = km > ref-1.5 && km < ref+3;
+    const score = dist + (okWin ? 0 : 400);
+    if (!best || score < best.score) best = {km, dist, score};
+  }
+  return best;
+}
+if (navigator.geolocation) {
+  try {
+    navigator.geolocation.watchPosition(pos => {
+      const b = project(pos.coords.latitude, pos.coords.longitude);
+      if (b.dist < 250) { gps = {km:b.km, ts:Date.now()}; $('gpsNote').textContent = `GPS：已連上（誤差約 ${Math.round(pos.coords.accuracy)} m）。仍建議經過距離牌時按一下校正。`; }
+      else $('gpsNote').textContent = `GPS：已連上，但你離賽道 ${Math.round(b.dist)} m，暫時不用 GPS 推算。`;
+      render();
+    }, () => { $('gpsNote').textContent = 'GPS：這個頁面拿不到定位，改用「配速計畫 + 距離牌校正」推算。'; }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
+  } catch(e) { $('gpsNote').textContent = 'GPS：無法使用，改用配速計畫推算。'; }
+} else $('gpsNote').textContent = 'GPS：無法使用，改用配速計畫推算。';
+
+setMode(mode);
+setInterval(render, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+}
+</script>
+</body>
+</html>
