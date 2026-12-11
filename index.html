@@ -84,6 +84,33 @@ tr.past td{color:var(--mute)}
 @keyframes pulse{0%{r:14;opacity:.6}100%{r:34;opacity:0}}
 .halo{animation:pulse 1.6s ease-out infinite}
 @media(prefers-reduced-motion:reduce){.halo{animation:none}}
+#race,#prep{display:contents}
+.todo{font-size:32px;font-weight:700;line-height:1.25;text-wrap:balance}
+.bib .say{font-size:16px}
+.bib .alt{background:rgba(0,0,0,.18);border-radius:10px;padding:8px 12px;font-size:14px}
+.bib .next{border-top:1px solid rgba(255,255,255,.4);padding-top:10px;font-size:15px}
+.bib .next b{font-size:17px}
+.three{margin:0;padding-left:1.4em;font-size:16px;display:grid;gap:4px}
+.three li::marker{font-weight:700;color:var(--acc)}
+details.card{display:block}
+details.card>summary{cursor:pointer;font-weight:700;min-height:32px;display:flex;align-items:center;justify-content:space-between;gap:10px;list-style:none}
+details.card>summary::-webkit-details-marker{display:none}
+summary .num{font-size:20px;color:var(--mute)}
+summary .num.all{color:var(--ok)}
+summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.chk{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line);cursor:pointer}
+.chk input{width:24px;height:24px;flex:none;accent-color:var(--ok)}
+.chk:has(input:checked) span{color:var(--mute);text-decoration:line-through}
+.tl{list-style:none;margin:0;padding:0}
+.tl li{display:grid;grid-template-columns:6.2em minmax(0,1fr);gap:8px;padding:10px 8px;border-top:1px solid var(--line)}
+.tl li:first-child{border-top:0}
+.tl .num{font-weight:700;font-size:18px;line-height:1.35}
+.tl small{display:block;font-size:14px;color:var(--mute)}
+.tl .past{opacity:.5}
+.tl .on{background:var(--accsoft);border-radius:10px;border-color:transparent}
+.tl .on small{color:inherit}
+.bk p{margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.bk b{display:block}
 </style>
 </head>
 <body>
@@ -91,16 +118,37 @@ tr.past td{color:var(--mute)}
   <div class="top">
     <h1>2026 臺北馬拉松・半馬</h1>
     <div class="modes">
+      <button class="chip" id="mPrep" aria-pressed="false">行前</button>
       <button class="chip" id="mLive" aria-pressed="false">即時</button>
       <button class="chip" id="mSim" aria-pressed="false">預覽</button>
       <button class="chip" id="wake" aria-pressed="false">螢幕常亮</button>
     </div>
   </div>
 
+  <div id="prep" hidden>
+    <section class="bib">
+      <div class="row">
+        <div><div class="lbl">現在時間</div><div class="clock num" id="pNow">--:--:--</div></div>
+        <div><div class="lbl">距鳴槍</div><div class="elapsed num" id="pGun">--</div></div>
+      </div>
+      <div><div class="lbl" id="pLbl">現在該做</div><div class="todo" id="pTodo"></div><div class="say" id="pSay"></div></div>
+      <div class="alt" id="pAlt" hidden></div>
+      <div class="next" id="pNext"></div>
+    </section>
+    <div class="card">
+      <h2>最重要的三件事</h2>
+      <ol class="three"><li><b>06:30 前進起跑區</b>，之後就不能再回去上廁所</li><li><b>不嘗試任何新東西</b></li><li><b>前面 7K 不要衝</b>，保持 8:05 左右的配速</li></ol>
+    </div>
+    <div id="lists" style="display:contents"></div>
+    <div class="card"><h2>賽日時間表</h2><ol class="tl" id="tl"></ol></div>
+    <details class="card bk"><summary>備案<span class="sub">點開看</span></summary><div id="bk"></div></details>
+  </div>
+
+  <div id="race">
   <div class="sim" id="simBox" hidden>
     <div class="line" style="justify-content:space-between"><b>預覽模式：拖動看比賽中的樣子</b><span class="num" id="simT"></span></div>
     <input type="range" id="simR" min="-900" max="11400" step="30" value="4500" aria-label="模擬鳴槍後時間">
-    <p class="note">比賽當天 05:00 起會自動切到即時。預覽中的校正不會存下來。</p>
+    <p class="note">比賽當天 06:50 會自動切到即時。預覽中的校正不會存下來。</p>
   </div>
 
   <button class="startbig" id="stTop" hidden>我現在過起點<small>跨過起跑地墊時按，按完這顆會收到下面</small></button>
@@ -167,6 +215,7 @@ tr.past td{color:var(--mute)}
     <div class="scroll"><table><thead><tr><th>水站 km</th><th>離站（晶片）</th><th>預計時刻</th><th>和計畫差</th></tr></thead><tbody id="planT"></tbody></table></div>
     <p class="note">5 km 水站不停，之後每站停 30 秒。終點 2:55:40。關門時間依大會 2026 競賽規程：限時 180 分鐘，從 07:00 鳴槍起算。</p>
   </div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -174,7 +223,8 @@ tr.past td{color:var(--mute)}
 {
 const TOTAL = 21.0975;
 const GUN = Date.parse('2026-12-20T07:00:00+08:00');
-const LIVE_FROM = Date.parse('2026-12-20T05:00:00+08:00');
+const LIVE_FROM = Date.parse('2026-12-20T05:00:00+08:00'); // race state is kept from here on
+const RACE_FROM = Date.parse('2026-12-20T06:50:00+08:00'); // prep view hands over to the live view
 const hm = s => { const [h,m] = s.split(':').map(Number); return GUN + ((h-7)*60 + m)*60000; };
 const CUTS = [
   {km:7.1, name:'中山南路－凱達格蘭大道', at:hm('08:15'), t:'08:15'},
@@ -246,15 +296,16 @@ svg.innerHTML = LAND.map(([n,la,lo])=>{const [x,y]=geo(la,lo);return `<text x="$
  + `<circle id="halo" class="halo" r="14" fill="var(--ink)"/><circle id="me" r="14" fill="var(--ink)" stroke="var(--card)" stroke-width="5"/>`;
 
 // state
-const KEY='tpm26-v1';
+const KEY='tpm26-v2';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
-const live = Object.assign({start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false}, load());
+const save = () => { if (Date.now() < LIVE_FROM) return; try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
+const fresh = () => ({start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null});
+const live = Object.assign(fresh(), load());
 const sim = {start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false};
-let mode = Date.now() < LIVE_FROM ? 'sim' : 'live';
+let mode = Date.now() < RACE_FROM && !live.marked ? 'prep' : 'live';
 let gps = null; // {km, ts}
-const S = () => mode==='live' ? live : sim;
-const now = () => mode==='live' ? Date.now() : GUN + Number(document.getElementById('simR').value)*1000;
+const S = () => mode==='sim' ? sim : live;
+const now = () => mode!=='sim' ? Date.now() : GUN + Number(document.getElementById('simR').value)*1000;
 
 const $ = id => document.getElementById(id);
 const pad2 = n => String(n).padStart(2,'0');
@@ -277,7 +328,71 @@ function estimate(st, t){
   return {km: Math.max(0,Math.min(TOTAL, Pinv(chip - off))), chip, off, how: !a ? 'plan' : a===st.anchor ? 'cal' : 'gpslast', a};
 }
 
+// prep: race-eve + morning schedule, checklists, backups
+const eve = s => hm(s) - 86400000;
+const BK = {
+  car:['叫不到車','提前 30 分鐘叫車，或改搭 05:00 後的首班捷運（每 20 分鐘一班）。'],
+  drop:['司機說到不了','請他在基隆路靠邊放你下車，走過來，大約 10 分鐘。'],
+  wc:['廁所排隊太長','提早 10 分鐘去，或看旁邊商場、大樓有沒有開，但不要只靠這個備案。'],
+  rain:['下大雨','加穿一件輕薄雨衣，起跑前才丟掉，保暖優先。']
+};
+// [start, shown time, what, detail, backup]
+const STEPS = [
+  [eve('12:00'),'前晚','19:00 前吃完晚餐','清淡、熟悉的碳水'],
+  [eve('19:00'),'前晚 睡前','擺好裝備，確認叫車','照「前一晚」清單打勾，確認叫車已預約'],
+  [eve('21:00'),'前晚 21:00','睡覺','03:30 起床'],
+  [hm('03:30'),'03:30','起床','上廁所，喝一杯水'],
+  [hm('04:00'),'04:00–04:20','吃早餐','60 到 90g 碳水，喝 300 到 500 毫升水','car'],
+  [hm('04:30'),'04:30','最後確認裝備','衣保袋裝好','car'],
+  [hm('04:40'),'04:40','叫車出發','走基隆路，約 12 到 26 分鐘','drop'],
+  [hm('05:00'),'05:00–05:10','下車，走到市政府站','在忠孝東路五段 15 巷口下車，約 180 公尺','drop'],
+  [hm('05:10'),'05:10','第 1 次上廁所','進捷運站','wc'],
+  [hm('05:20'),'05:20–05:40','站內待著保暖','小口喝水，穿著雨衣'],
+  [hm('05:40'),'05:40','走去松智路衣保區','約 9 分鐘','rain'],
+  [hm('05:50'),'05:50–06:00','寄衣保袋','05:00 到 06:30 開放','rain'],
+  [hm('06:00'),'06:00–06:10','快走回捷運站，當作暖身','到站前做動態伸展 5 分鐘'],
+  [hm('06:10'),'06:10–06:25','第 2 次上廁所','最後一次','wc'],
+  [hm('06:25'),'06:25','進起跑區','脫外套、雨衣，盡量站前面','rain'],
+  [hm('06:40'),'06:40','餓的話補一點','半包膠或半根香蕉，配幾口水'],
+  [hm('06:55'),'06:55','調整呼吸','準備好手機和這個進度表'],
+  [GUN,'07:00','鳴槍','跨過起點地墊時按「我現在過起點」']
+];
+const LISTS = [
+  ['eve','前一晚擺好',['號碼布＋別針別好','手錶、手機、耳機充電','能量膠數好、收好（腰包）','衛生紙（腰包）','證件（腰包）','小水','起跑前保暖用的拋棄式雨衣','鬧鐘設好']],
+  ['body','身上',['擦凡士林','帽子、運內、跑褲、腰包','號碼布、手錶（兼悠遊卡）、手機、耳機','小水（250 毫升，5K 吃膠用）','拋棄式雨衣']],
+  ['belt','腰包',['能量膠 3 包','衛生紙','證件']],
+  ['bag','衣保袋',['拖鞋','上衣','褲子','外套','行動電源','錢包','禮物','毛巾衣']]
+];
+const PKEY = 'tpm26-prep';
+let ticks = {}; try { ticks = JSON.parse(localStorage.getItem(PKEY)) || {}; } catch(e){}
+const counts = () => LISTS.forEach(([id,,items]) => { const n = items.filter((_,i)=>ticks[id+i]).length, el = $('n-'+id); el.textContent = n+' / '+items.length; el.classList.toggle('all', n===items.length); });
+const morning = Date.now() >= hm('03:00');
+$('lists').innerHTML = LISTS.map(([id,name,items]) => `<details class="card"${(id==='eve') !== morning ? ' open' : ''}><summary>${name}<span class="num" id="n-${id}"></span></summary>`
+  + items.map((x,i)=>`<label class="chk"><input type="checkbox" data-id="${id+i}"${ticks[id+i]?' checked':''}><span>${x}</span></label>`).join('') + '</details>').join('');
+$('lists').onchange = ev => { ticks[ev.target.dataset.id] = ev.target.checked; try { localStorage.setItem(PKEY, JSON.stringify(ticks)); } catch(e){} counts(); };
+$('bk').innerHTML = Object.values(BK).map(([a,b])=>`<p><b>${a}</b>${b}</p>`).join('');
+counts();
+
+let drawn = null;
+function renderPrep(){
+  const t = Date.now(), dhms = s => s>=86400 ? Math.floor(s/86400)+'天 '+hms(s%86400) : hms(s);
+  let i = -1; STEPS.forEach((s,j) => { if (s[0] <= t) i = j; });
+  const cur = STEPS[i], nx = STEPS[i+1];
+  $('pNow').textContent = clock(t);
+  $('pGun').textContent = t < GUN ? dhms((GUN-t)/1000) : '已鳴槍';
+  $('pNext').innerHTML = nx ? `下一步・${nx[1]}<br><b>${nx[2]}</b>${cur ? `　再 <span class="num">${dhms((nx[0]-t)/1000)}</span>` : ''}` : '';
+  if (drawn === i) return;
+  drawn = i;
+  $('pLbl').textContent = cur ? '現在該做・'+cur[1] : '還沒到賽前一天';
+  $('pTodo').textContent = cur ? cur[2] : '12/19 開始照表走';
+  $('pSay').textContent = cur ? cur[3] : '裝備可以先備齊，下面的清單打勾會記住。';
+  const b = cur && BK[cur[4]];
+  $('pAlt').hidden = !b; if (b) $('pAlt').textContent = `${b[0]}：${b[1]}`;
+  $('tl').innerHTML = STEPS.map((s,j)=>`<li class="${j<i?'past':j===i?'on':''}"${j===i?' aria-current="step"':''}><span class="num">${s[1]}</span><div><b>${s[2]}</b><small>${s[3]}</small></div></li>`).join('');
+}
+
 function render(){
+  if (mode==='prep') return renderPrep();
   const st = S(), t = now(), e = estimate(st, t);
   $('now').textContent = clock(t);
   if (e.chip < 0) {
@@ -333,7 +448,8 @@ function render(){
 }
 
 // controls
-const setMode = m => { mode = m; $('mLive').setAttribute('aria-pressed', m==='live'); $('mSim').setAttribute('aria-pressed', m==='sim'); $('simBox').hidden = m!=='sim'; render(); };
+const setMode = m => { mode = m; $('mPrep').setAttribute('aria-pressed', m==='prep'); $('prep').hidden = m!=='prep'; $('race').hidden = m==='prep'; $('mLive').setAttribute('aria-pressed', m==='live'); $('mSim').setAttribute('aria-pressed', m==='sim'); $('simBox').hidden = m!=='sim'; render(); };
+$('mPrep').onclick = () => setMode('prep');
 $('mLive').onclick = () => setMode('live');
 $('mSim').onclick = () => setMode('sim');
 $('simR').oninput = render;
@@ -389,8 +505,15 @@ if (navigator.geolocation) {
 } else $('gpsNote').textContent = 'GPS：無法使用，改用配速計畫推算。';
 
 setMode(mode);
-setInterval(render, 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+// a page left open from earlier: drop test taps at 05:00, hand over to live at 06:50 (once each)
+let armed = Date.now() >= LIVE_FROM, handed = Date.now() >= RACE_FROM;
+const tickNow = () => {
+  if (!armed && Date.now() >= LIVE_FROM) { armed = true; Object.assign(live, fresh()); }
+  if (!handed && Date.now() >= RACE_FROM) { handed = true; if (mode!=='live') { setMode('live'); scrollTo(0,0); } }
+  render();
+};
+setInterval(tickNow, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) tickNow(); });
 }
 </script>
 </body>
