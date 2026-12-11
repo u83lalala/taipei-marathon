@@ -165,7 +165,7 @@ tr.past td{color:var(--mute)}
   <div class="card">
     <h2>我的配速計畫</h2>
     <div class="scroll"><table><thead><tr><th>水站 km</th><th>離站（晶片）</th><th>預計時刻</th><th>和計畫差</th></tr></thead><tbody id="planT"></tbody></table></div>
-    <p class="note">5 km 水站不停，之後每站停 60 秒。終點 2:58:40。關門時間依大會 2026 競賽規程：限時 180 分鐘，從 07:00 鳴槍起算。</p>
+    <p class="note">5 km 水站不停，之後每站停 30 秒。終點 2:55:40。關門時間依大會 2026 競賽規程：限時 180 分鐘，從 07:00 鳴槍起算。</p>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -182,10 +182,10 @@ const CUTS = [
   {km:17.9, name:'堤頂大道－麥帥二橋匝道旁', at:hm('09:47'), t:'09:47'},
   {km:TOTAL, name:'終點・南京東路四段', at:hm('10:00'), t:'10:00'}
 ];
-// [km, leave chip seconds, stop seconds]; 5 km water: run through, the rest stop 60 s
-const LEAVE = [[2.5,1268,0],[5,2520,0],[7.5,3788,60],[10,5055,60],[12.5,6358,60],[15,7625,60],[17.5,8928,60],[20,10195,60]];
+// [km, leave chip seconds, stop seconds]; 5 km water: run through, the rest stop 30 s
+const LEAVE = [[2.5,1268,0],[5,2520,0],[7.5,3758,30],[10,4995,30],[12.5,6268,30],[15,7505,30],[17.5,8778,30],[20,10015,30]];
 const WATER = [5,7.5,10,12.5,15,17.5,20];
-const FINISH = 10720;
+const FINISH = 10540;
 const PLAN = [[0,0]];
 LEAVE.forEach(([k,t,s]) => { if (s) PLAN.push([k,t-s]); PLAN.push([k,t]); });
 PLAN.push([TOTAL,FINISH]);
