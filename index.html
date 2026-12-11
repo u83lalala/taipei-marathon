@@ -147,7 +147,7 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <div id="race">
   <div class="sim" id="simBox" hidden>
     <div class="line" style="justify-content:space-between"><b>預覽模式：拖動看比賽中的樣子</b><span class="num" id="simT"></span></div>
-    <input type="range" id="simR" min="-900" max="11400" step="30" value="4500" aria-label="模擬鳴槍後時間">
+    <input type="range" id="simR" min="-900" max="12300" step="30" value="4500" aria-label="模擬鳴槍後時間">
     <p class="note">比賽當天 06:50 會自動切到即時。預覽中的校正不會存下來。</p>
   </div>
 
@@ -199,7 +199,7 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     </div>
     <h2 style="margin-top:6px">我跨過起跑線的時間</h2>
     <div class="line">
-      <input id="stIn" type="time" step="1" value="07:00:00">
+      <input id="stIn" type="time" step="1" value="07:15:00">
       <button class="btn pri" id="stNow">我現在過起點</button>
     </div>
     <p class="note" id="gpsNote">GPS：偵測中…</p>
@@ -213,7 +213,7 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   <div class="card">
     <h2>我的配速計畫</h2>
     <div class="scroll"><table><thead><tr><th>水站 km</th><th>離站（晶片）</th><th>預計時刻</th><th>和計畫差</th></tr></thead><tbody id="planT"></tbody></table></div>
-    <p class="note">5 km 水站不停，之後每站停 30 秒。終點 2:55:40。關門時間依大會 2026 競賽規程：限時 180 分鐘，從 07:00 鳴槍起算。</p>
+    <p class="note">5 km 水站不停，之後每站停 30 秒。終點 2:55:40。還沒按「我現在過起點」前，先假設 07:15 過起點。關門時間依大會 2026 競賽規程，終點 10:15 關門；但規程另寫限時 180 分鐘、從鳴槍起算（10:00），超過可能沒有成績證明。</p>
   </div>
   </div>
 </div>
@@ -225,12 +225,13 @@ const TOTAL = 21.0975;
 const GUN = Date.parse('2026-12-20T07:00:00+08:00');
 const LIVE_FROM = Date.parse('2026-12-20T05:00:00+08:00'); // race state is kept from here on
 const RACE_FROM = Date.parse('2026-12-20T06:50:00+08:00'); // prep view hands over to the live view
+const EXPECT = GUN + 15*60000; // assumed start-line crossing (half corral D) until the button is pressed
 const hm = s => { const [h,m] = s.split(':').map(Number); return GUN + ((h-7)*60 + m)*60000; };
 const CUTS = [
   {km:7.1, name:'中山南路－凱達格蘭大道', at:hm('08:15'), t:'08:15'},
   {km:11.1, name:'中山北路－中山橋尾', at:hm('08:49'), t:'08:49'},
   {km:17.9, name:'堤頂大道－麥帥二橋匝道旁', at:hm('09:47'), t:'09:47'},
-  {km:TOTAL, name:'終點・南京東路四段', at:hm('10:00'), t:'10:00'}
+  {km:TOTAL, name:'終點・南京東路四段', at:hm('10:15'), t:'10:15'}
 ];
 // [km, leave chip seconds, stop seconds]; 5 km water: run through, the rest stop 30 s
 const LEAVE = [[2.5,1268,0],[5,2520,0],[7.5,3758,30],[10,4995,30],[12.5,6268,30],[15,7505,30],[17.5,8778,30],[20,10015,30]];
@@ -299,9 +300,9 @@ svg.innerHTML = LAND.map(([n,la,lo])=>{const [x,y]=geo(la,lo);return `<text x="$
 const KEY='tpm26-v2';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
 const save = () => { if (Date.now() < LIVE_FROM) return; try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
-const fresh = () => ({start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null});
+const fresh = () => ({start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null});
 const live = Object.assign(fresh(), load());
-const sim = {start:GUN, anchor:null, prev:null, gpsCorr:0, marked:false};
+const sim = {start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false};
 let mode = Date.now() < RACE_FROM && !live.marked ? 'prep' : 'live';
 let gps = null; // {km, ts}
 const S = () => mode==='sim' ? sim : live;
@@ -397,7 +398,7 @@ function render(){
   $('now').textContent = clock(t);
   if (e.chip < 0) {
     const toGun = (GUN - t)/1000;
-    $('elLbl').textContent = toGun > 0 ? '距鳴槍' : '距我過起點';
+    $('elLbl').textContent = toGun > 0 ? '距鳴槍' : st.marked ? '距我過起點' : '距預計過起點';
     const s = toGun > 0 ? toGun : -e.chip;
     $('el').textContent = s > 86400 ? Math.floor(s/86400)+'天 '+hms(s%86400) : hms(s);
   } else { $('elLbl').textContent = '我的計時（晶片）'; $('el').textContent = hms(e.chip); }
