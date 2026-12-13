@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>台北半馬進度表</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="台北半馬">
+<meta name="theme-color" content="#e8542a">
 <meta name="claude:search" content="A race-day progress board for the 2026 Taipei half marathon. It shows the clock and time since the start, estimated distance run, the next water station, the next cut-off point with time left, and a drawn course map with the runner's position. The runner corrects the distance by tapping the official km sign they are passing. Looks like a bold sports bib with big numbers.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap">
@@ -109,6 +116,23 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .tl .past{opacity:.5}
 .tl .on{background:var(--accsoft);border-radius:10px;border-color:transparent}
 .tl .on small{color:inherit}
+.items .row{position:relative;overflow:hidden;border-top:1px solid var(--line);background:var(--card);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.items .chk{border-top:0;background:var(--card);position:relative;z-index:1;transition:transform .2s}
+.items .moving .chk{transition:none}
+.acts{position:absolute;inset:0 0 0 auto;display:flex;width:150px;visibility:hidden;transition:visibility 0s .2s}
+.row.open .acts,.row.moving .acts{visibility:visible;transition:none}
+.acts button{flex:1;border:0;font:inherit;font-weight:700;color:#fff;cursor:pointer}
+.acts .ed{background:var(--blue)}.acts .del{background:var(--bad)}
+.items.sorting .row{transition:transform .15s}
+.items .row.lift{z-index:5;transition:none;box-shadow:0 8px 24px rgba(0,0,0,.25);border-radius:10px;border-top-color:transparent}
+.items .row.edit{display:flex;gap:8px;padding:6px 0;overflow:visible;-webkit-user-select:auto;user-select:auto}
+.items .row.edit input,.add input{flex:1;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+.items .row.edit .btn,.add .btn{padding:0 16px}
+.add{display:flex;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
+.list .note{margin-top:8px}
+.snack{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:4px 4px 4px 16px;border-radius:999px;display:flex;gap:6px;align-items:center;font-size:15px;max-width:calc(100% - 32px);z-index:10;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+.snack span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snack button{background:transparent;border:0;color:var(--acc);font:inherit;font-weight:700;min-height:44px;padding:0 14px;cursor:pointer;flex:none}
 .bk p{margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
 .bk b{display:block}
 </style>
@@ -218,6 +242,7 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<div class="snack" id="snack" hidden><span id="snackT"></span><button id="snackB">復原</button></div>
 
 <script>
 {
@@ -358,21 +383,129 @@ const STEPS = [
   [hm('06:55'),'06:55','調整呼吸','準備好手機和這個進度表'],
   [GUN,'07:00','鳴槍','跨過起點地墊時按「我現在過起點」']
 ];
-const LISTS = [
+const DEF = [
   ['eve','前一晚擺好',['號碼布＋別針別好','手錶、手機、耳機充電','能量膠數好、收好（腰包）','衛生紙（腰包）','證件（腰包）','小水','起跑前保暖用的拋棄式雨衣','鬧鐘設好']],
   ['body','身上',['擦凡士林','帽子、運內、跑褲、腰包','號碼布、手錶（兼悠遊卡）、手機、耳機','小水（250 毫升，5K 吃膠用）','拋棄式雨衣']],
   ['belt','腰包',['能量膠 3 包','衛生紙','證件']],
   ['bag','衣保袋',['拖鞋','上衣','褲子','外套','行動電源','錢包','禮物','毛巾衣','溫不妊','鑰匙','水壺','口罩','雨傘','手機繩','塑膠袋']]
 ];
-const PKEY = 'tpm26-prep';
+const PKEY = 'tpm26-prep', LKEY = 'tpm26-lists';
 let ticks = {}; try { ticks = JSON.parse(localStorage.getItem(PKEY)) || {}; } catch(e){}
-const counts = () => LISTS.forEach(([id,,items]) => { const n = items.filter((_,i)=>ticks[id+i]).length, el = $('n-'+id); el.textContent = n+' / '+items.length; el.classList.toggle('all', n===items.length); });
+let lists = null; try { lists = JSON.parse(localStorage.getItem(LKEY)); } catch(e){}
+if (!Array.isArray(lists)) lists = DEF.map(([id,name,items]) => ({id, name, items: items.map((t,i) => ({id:id+i, t}))}));
+const saveLists = () => { try { localStorage.setItem(LKEY, JSON.stringify(lists)); localStorage.setItem(PKEY, JSON.stringify(ticks)); } catch(e){} };
 const morning = Date.now() >= hm('03:00');
-$('lists').innerHTML = LISTS.map(([id,name,items]) => `<details class="card"${(id==='eve') !== morning ? ' open' : ''}><summary>${name}<span class="num" id="n-${id}"></span></summary>`
-  + items.map((x,i)=>`<label class="chk"><input type="checkbox" data-id="${id+i}"${ticks[id+i]?' checked':''}><span>${x}</span></label>`).join('') + '</details>').join('');
-$('lists').onchange = ev => { ticks[ev.target.dataset.id] = ev.target.checked; try { localStorage.setItem(PKEY, JSON.stringify(ticks)); } catch(e){} counts(); };
+const openL = {}; lists.forEach(l => openL[l.id] = (l.id==='eve') !== morning);
+const esc = x => String(x).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const findItem = id => { for (const l of lists) { const i = l.items.findIndex(x => x.id===id); if (i >= 0) return [l,i]; } return []; };
+let editing = null, openRow = null;
+const LB = $('lists');
+function drawLists(){
+  openRow = null;
+  LB.innerHTML = lists.map(l => { const n = l.items.filter(x => ticks[x.id]).length;
+    return `<details class="card list" data-l="${l.id}"${openL[l.id]?' open':''}><summary>${esc(l.name)}<span class="num${n && n===l.items.length?' all':''}">${n} / ${l.items.length}</span></summary><div class="items">`
+    + l.items.map(x => editing===x.id
+      ? `<form class="row edit" data-i="${x.id}"><input class="ein" value="${esc(x.t)}" aria-label="編輯項目" enterkeyhint="done"><button class="btn pri">存</button></form>`
+      : `<div class="row" data-i="${x.id}"><div class="acts"><button type="button" class="ed" data-act="edit" tabindex="-1">編輯</button><button type="button" class="del" data-act="del" tabindex="-1">刪除</button></div><label class="chk"><input type="checkbox"${ticks[x.id]?' checked':''}><span>${esc(x.t)}</span></label></div>`).join('')
+    + `</div><form class="add" data-l="${l.id}"><input placeholder="新增項目" aria-label="新增到${esc(l.name)}" enterkeyhint="done"><button class="btn">新增</button></form><p class="note">長按項目可拖曳排序，往左滑可編輯或刪除。</p></details>`; }).join('');
+  const e = LB.querySelector('.ein'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); }
+}
+LB.addEventListener('toggle', e => { if (e.target.dataset.l) openL[e.target.dataset.l] = e.target.open; }, true);
+LB.addEventListener('change', e => { const r = e.target.closest('.row'); if (!r || e.target.type!=='checkbox') return; ticks[r.dataset.i] = e.target.checked; saveLists(); drawLists(); });
+const saveEdit = f => { const [l,i] = findItem(f.dataset.i), v = f.querySelector('input').value.trim(); if (l && v) l.items[i].t = v; editing = null; saveLists(); drawLists(); };
+LB.addEventListener('submit', e => { e.preventDefault(); const f = e.target;
+  if (f.classList.contains('add')) { const v = f.querySelector('input').value.trim(); if (!v) return;
+    lists.find(l => l.id===f.dataset.l).items.push({id:'u'+Date.now().toString(36), t:v}); saveLists(); drawLists();
+    LB.querySelector(`form.add[data-l="${f.dataset.l}"] input`).focus(); }
+  else saveEdit(f);
+});
+LB.addEventListener('focusout', e => { const f = e.target.closest('form.edit'); if (f && editing===f.dataset.i && !f.contains(e.relatedTarget)) saveEdit(f); });
+let snackH;
+const snack = (msg, undo) => { $('snackT').textContent = msg; $('snack').hidden = false; $('snackB').onclick = () => { undo(); $('snack').hidden = true; };
+  clearTimeout(snackH); snackH = setTimeout(() => $('snack').hidden = true, 6000); };
+
+// gestures: swipe left = reveal edit/delete, long press = drag to reorder
+const SW = 150;
+let g = null, suppress = false;
+const setOpen = r => {
+  if (openRow && openRow !== r) openRow.querySelector('.chk').style.transform = '';
+  if (openRow && openRow !== r) openRow.classList.remove('open');
+  openRow = r; if (r) { r.classList.add('open'); r.querySelector('.chk').style.transform = `translateX(${-SW}px)`; }
+};
+const gStart = (t, x, y) => {
+  const r = t.closest && t.closest('.items .row:not(.edit)');
+  if (!r || t.closest('.acts') || editing) return false;
+  g = {r, x0:x, y0:y, y:y, mode:null, base: r===openRow ? -SW : 0, dx:0};
+  g.timer = setTimeout(() => { if (g && !g.mode) dragStart(); }, 450);
+  return true;
+};
+const gMove = (x, y) => { // returns true when the page must not scroll
+  if (!g) return false;
+  const dx = x - g.x0, dy = y - g.y0;
+  if (!g.mode) {
+    if (Math.hypot(dx,dy) < 8) return false;
+    clearTimeout(g.timer);
+    if (Math.abs(dx) > Math.abs(dy)) { g.mode = 'swipe'; g.r.classList.add('moving'); }
+    else { g = null; return false; }
+  }
+  if (g.mode==='swipe') { g.dx = Math.min(0, Math.max(-SW-40, g.base + dx)); g.r.querySelector('.chk').style.transform = `translateX(${g.dx}px)`; }
+  else { g.y = y; dragMove(); }
+  return true;
+};
+const gEnd = cancel => {
+  if (!g) return; clearTimeout(g.timer);
+  if (g.mode) { suppress = true; setTimeout(() => suppress = false, 400); }
+  if (g.mode==='swipe') { g.r.classList.remove('moving'); setOpen(!cancel && g.dx < -SW/2 ? g.r : null); }
+  else if (g.mode==='drag') dragEnd(cancel);
+  g = null;
+};
+function dragStart(){
+  g.mode = 'drag'; if (navigator.vibrate) navigator.vibrate(12);
+  setOpen(null);
+  const box = g.r.parentNode; g.box = box; g.rows = [...box.children]; g.from = g.to = g.rows.indexOf(g.r);
+  g.sy = scrollY; g.rects = g.rows.map(x => { const b = x.getBoundingClientRect(); return {top:b.top+scrollY, h:b.height}; });
+  g.h = g.rects[g.from].h; g.r.classList.add('lift'); box.classList.add('sorting');
+  const auto = () => { if (!g || g.mode!=='drag') return;
+    const v = g.y < 90 ? -10 : g.y > innerHeight-90 ? 10 : 0; if (v) { scrollBy(0, v); dragMove(); } requestAnimationFrame(auto); };
+  requestAnimationFrame(auto);
+}
+function dragMove(){
+  const rc = g.rects, first = rc[0].top, last = rc[rc.length-1].top + rc[rc.length-1].h;
+  let top = rc[g.from].top + (g.y + scrollY - (g.y0 + g.sy));
+  top = Math.max(first - g.h/2, Math.min(last - g.h/2, top));
+  g.r.style.transform = `translateY(${top - rc[g.from].top}px)`;
+  const c = top + g.h/2; let to = g.from;
+  rc.forEach((b,i) => { const mid = b.top + b.h/2; if (i < g.from && c < mid) to = Math.min(to,i); if (i > g.from && c > mid) to = Math.max(to,i); });
+  g.to = to;
+  g.rows.forEach((x,i) => { if (x===g.r) return; x.style.transform = g.from<i && i<=to ? `translateY(${-g.h}px)` : to<=i && i<g.from ? `translateY(${g.h}px)` : ''; });
+}
+function dragEnd(cancel){
+  const l = lists.find(l => l.id===g.box.closest('details').dataset.l);
+  if (!cancel && g.to !== g.from) { const [x] = l.items.splice(g.from,1); l.items.splice(g.to,0,x); saveLists(); }
+  drawLists();
+}
+LB.addEventListener('touchstart', e => { if (e.touches.length===1) gStart(e.target, e.touches[0].clientX, e.touches[0].clientY); else gEnd(true); }, {passive:true});
+LB.addEventListener('touchmove', e => { if (g && gMove(e.touches[0].clientX, e.touches[0].clientY) && e.cancelable) e.preventDefault(); }, {passive:false});
+LB.addEventListener('touchend', () => gEnd(false));
+LB.addEventListener('touchcancel', () => gEnd(true));
+LB.addEventListener('contextmenu', e => { if (e.target.closest('.items .row')) e.preventDefault(); });
+LB.addEventListener('mousedown', e => { if (e.button===0 && !e.sourceCapabilities?.firesTouchEvents && gStart(e.target, e.clientX, e.clientY)) {
+  const mm = ev => { if (gMove(ev.clientX, ev.clientY)) ev.preventDefault(); };
+  const mu = () => { removeEventListener('mousemove', mm); removeEventListener('mouseup', mu); gEnd(false); };
+  addEventListener('mousemove', mm); addEventListener('mouseup', mu); } });
+LB.addEventListener('click', e => {
+  if (suppress) { e.preventDefault(); e.stopPropagation(); suppress = false; return; }
+  const b = e.target.closest('[data-act]');
+  if (b) { const id = b.closest('.row').dataset.i;
+    if (b.dataset.act==='edit') { editing = id; drawLists(); }
+    else { const [l,i] = findItem(id), [x] = l.items.splice(i,1); saveLists(); drawLists();
+      snack(`已刪除「${x.t}」`, () => { l.items.splice(Math.min(i,l.items.length),0,x); saveLists(); drawLists(); }); }
+    return; }
+  if (openRow && e.target.closest('.items .row')) { e.preventDefault(); setOpen(null); }
+}, true);
+document.addEventListener('click', e => { if (openRow && !e.target.closest('.items')) setOpen(null); });
 $('bk').innerHTML = Object.values(BK).map(([a,b])=>`<p><b>${a}</b>${b}</p>`).join('');
-counts();
+drawLists();
 
 let drawn = null;
 function renderPrep(){
