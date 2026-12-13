@@ -165,6 +165,12 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
       <ol class="three"><li><b>06:30 前進起跑區</b>，之後就不能再回去上廁所</li><li><b>不嘗試任何新東西</b></li><li><b>前面 7K 不要衝</b>，保持 8:05 左右的配速</li></ol>
     </div>
     <div id="lists" class="lists"></div>
+    <details class="card" id="syBox"><summary>同步到 Google 試算表<span class="sub" id="syState">未設定</span></summary>
+      <p class="note">貼上 Apps Script 部署後的網址（結尾是 /exec）。網址只存在這支手機裡。</p>
+      <form class="add" id="syForm" style="border-top:0"><input id="syUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" aria-label="同步網址"><button class="btn pri">連線</button></form>
+      <div class="line" style="margin-top:8px"><button class="btn" id="syNow" type="button">立即同步</button><button class="btn" id="syOff" type="button">停止同步</button></div>
+      <p class="note" id="syNote"></p>
+    </details>
     <div class="card"><h2>賽日時間表</h2><ol class="tl" id="tl"></ol></div>
     <details class="card bk"><summary>備案<span class="sub">點開看</span></summary><div id="bk"></div></details>
   </div>
@@ -394,21 +400,21 @@ const PKEY = 'tpm26-prep', LKEY = 'tpm26-lists';
 let ticks = {}; try { ticks = JSON.parse(localStorage.getItem(PKEY)) || {}; } catch(e){}
 let lists = null; try { lists = JSON.parse(localStorage.getItem(LKEY)); } catch(e){}
 if (!Array.isArray(lists)) lists = DEF.map(([id,name,items]) => ({id, name, items: items.map((t,i) => ({id:id+i, t}))}));
-const saveLists = () => { try { localStorage.setItem(LKEY, JSON.stringify(lists)); localStorage.setItem(PKEY, JSON.stringify(ticks)); } catch(e){} };
+const saveLists = (local = true) => { if (local) markDirty(); try { localStorage.setItem(LKEY, JSON.stringify(lists)); localStorage.setItem(PKEY, JSON.stringify(ticks)); } catch(e){} };
 const morning = Date.now() >= hm('03:00');
-const openL = {}; lists.forEach(l => openL[l.id] = (l.id==='eve') !== morning);
+const openL = {};
 const esc = x => String(x).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const findItem = id => { for (const l of lists) { const i = l.items.findIndex(x => x.id===id); if (i >= 0) return [l,i]; } return []; };
 let editing = null, openRow = null;
 const LB = $('lists');
 function drawLists(){
   openRow = null;
-  LB.innerHTML = lists.map(l => { const n = l.items.filter(x => ticks[x.id]).length;
-    return `<details class="card list" data-l="${l.id}"${openL[l.id]?' open':''}><summary>${esc(l.name)}<span class="num${n && n===l.items.length?' all':''}">${n} / ${l.items.length}</span></summary><div class="items">`
+  LB.innerHTML = lists.map((l,li) => { const n = l.items.filter(x => ticks[x.id]).length;
+    return `<details class="card list" data-l="${esc(l.id)}"${(openL[l.id] ?? ((li===0) !== morning))?' open':''}><summary>${esc(l.name)}<span class="num${n && n===l.items.length?' all':''}">${n} / ${l.items.length}</span></summary><div class="items">`
     + l.items.map(x => editing===x.id
       ? `<form class="row edit" data-i="${x.id}"><input class="ein" value="${esc(x.t)}" aria-label="編輯項目" enterkeyhint="done"><button class="btn pri">存</button></form>`
       : `<div class="row" data-i="${x.id}"><div class="acts"><button type="button" class="ed" data-act="edit" tabindex="-1">編輯</button><button type="button" class="del" data-act="del" tabindex="-1">刪除</button></div><label class="chk"><input type="checkbox"${ticks[x.id]?' checked':''}><span>${esc(x.t)}</span></label></div>`).join('')
-    + `</div><form class="add" data-l="${l.id}"><input placeholder="新增項目" aria-label="新增到${esc(l.name)}" enterkeyhint="done"><button class="btn">新增</button></form><p class="note">長按項目可拖曳排序，往左滑可編輯或刪除。</p></details>`; }).join('');
+    + `</div><form class="add" data-l="${esc(l.id)}"><input placeholder="新增項目" aria-label="新增到${esc(l.name)}" enterkeyhint="done"><button class="btn">新增</button></form><p class="note">長按項目可拖曳排序，往左滑可編輯或刪除。</p></details>`; }).join('');
   const e = LB.querySelector('.ein'); if (e) { e.focus(); e.setSelectionRange(e.value.length, e.value.length); }
 }
 LB.addEventListener('toggle', e => { if (e.target.dataset.l) openL[e.target.dataset.l] = e.target.open; }, true);
@@ -417,7 +423,7 @@ const saveEdit = f => { const [l,i] = findItem(f.dataset.i), v = f.querySelector
 LB.addEventListener('submit', e => { e.preventDefault(); const f = e.target;
   if (f.classList.contains('add')) { const v = f.querySelector('input').value.trim(); if (!v) return;
     lists.find(l => l.id===f.dataset.l).items.push({id:'u'+Date.now().toString(36), t:v}); saveLists(); drawLists();
-    LB.querySelector(`form.add[data-l="${f.dataset.l}"] input`).focus(); }
+    LB.querySelector(`form.add[data-l="${CSS.escape(f.dataset.l)}"] input`).focus(); }
   else saveEdit(f);
 });
 LB.addEventListener('focusout', e => { const f = e.target.closest('form.edit'); if (f && editing===f.dataset.i && !f.contains(e.relatedTarget)) saveEdit(f); });
@@ -505,6 +511,69 @@ LB.addEventListener('click', e => {
   if (openRow && e.target.closest('.items .row')) { e.preventDefault(); setOpen(null); }
 }, true);
 document.addEventListener('click', e => { if (openRow && !e.target.closest('.items')) setOpen(null); });
+// sync with a Google Sheet through the user's own Apps Script web app (URL kept only on this phone)
+const SKEY = 'tpm26-sync';
+let syn = {}; try { syn = JSON.parse(localStorage.getItem(SKEY)) || {}; } catch(e){}
+const saveSy = () => { try { localStorage.setItem(SKEY, JSON.stringify(syn)); } catch(e){} };
+let syBusy = false, pushT = null;
+function markDirty(){ if (!syn.url) return; syn.dirty = true; syn.mod = Date.now(); saveSy(); clearTimeout(pushT); pushT = setTimeout(sync, 1500); }
+const flat = () => lists.flatMap(l => l.items.map((x,i) => ({cat:l.name, order:i+1, text:x.t, done:!!ticks[x.id]})));
+const sig = arr => JSON.stringify(arr.map(x => x.cat+'\u0001'+x.text).sort());
+function applyRemote(d){
+  const names = [...d.cats]; d.items.forEach(x => { if (!names.includes(x.cat)) names.push(x.cat); });
+  let n = 0; ticks = {};
+  lists = names.map(name => ({id:name, name, items: d.items.filter(x => x.cat===name).sort((a,b) => a.order-b.order)
+    .map(x => { const id = 'r'+(n++); if (x.done) ticks[id] = true; return {id, t:x.text}; })}));
+  saveLists(false); drawLists();
+}
+async function req(body){
+  const r = await fetch(syn.url, body ? {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body)} : {cache:'no-store'});
+  if (!r.ok) throw new Error('HTTP '+r.status);
+  const d = await r.json();
+  if (!d || !Array.isArray(d.items) || !Array.isArray(d.cats)) throw new Error('回應格式不對');
+  return d;
+}
+const hhmm = t => new Date(t).toLocaleTimeString('zh-TW',{timeZone:'Asia/Taipei',hour12:false,hour:'2-digit',minute:'2-digit'});
+function syShow(msg){
+  $('syState').textContent = !syn.url ? '未設定' : msg || (syn.dirty ? '有修改還沒上傳' : syn.at ? '已同步 '+hhmm(syn.at) : '已連線');
+  $('syUrl').value = syn.url || ''; $('syNow').hidden = $('syOff').hidden = !syn.url;
+}
+async function sync(first){
+  if (!syn.url || syBusy) return;
+  if (g || editing) { clearTimeout(pushT); pushT = setTimeout(sync, 3000); return; }
+  syBusy = true; syShow('同步中…');
+  try {
+    let d = await req(), push = false, apply = false;
+    const changed = d.rev !== syn.rev;
+    if (first === true) {
+      if (!d.items.length) push = true;
+      else if (sig(d.items) === sig(flat())) apply = true;
+      else if (confirm('試算表裡已經有清單，和手機上的不一樣。\n\n按「確定」：改用試算表的清單（手機上的會被取代）\n按「取消」：改用手機上的清單（上傳並覆蓋試算表）')) apply = true;
+      else push = true;
+    } else if (syn.dirty && changed) { if (syn.mod > d.rev) push = true; else apply = true; }
+    else if (syn.dirty) push = true;
+    else if (changed) apply = true;
+    if (apply) { applyRemote(d); syn.dirty = false; }
+    if (push) { const mod = syn.mod; d = await req({items: flat()}); if (syn.mod === mod) syn.dirty = false; }
+    syn.rev = d.rev; syn.at = Date.now(); saveSy();
+    $('syNote').textContent = apply ? '已從試算表更新清單。' : push ? '已上傳到試算表。' : '';
+    syShow();
+    if (syn.dirty) { clearTimeout(pushT); pushT = setTimeout(sync, 1500); }
+  } catch(e) {
+    syShow(navigator.onLine === false ? '離線中，有網路時會自動同步' : '同步失敗');
+    if (navigator.onLine !== false) $('syNote').textContent = '同步失敗：'+e.message+'。請確認網址正確、Apps Script 已部署成「所有人」可存取。';
+  } finally { syBusy = false; }
+}
+$('syForm').onsubmit = e => { e.preventDefault(); const u = $('syUrl').value.trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u) && !/^http:\/\/(127\.0\.0\.1|localhost)[:\/]/.test(u)) { toast('網址要是 https://script.google.com/…/exec'); return; }
+  syn = {url:u}; saveSy(); $('syNote').textContent = ''; sync(true); };
+$('syNow').onclick = () => sync();
+$('syOff').onclick = () => { if (!confirm('停止同步？手機上的清單會保留，試算表不會再更新。')) return; syn = {}; saveSy(); $('syNote').textContent = ''; syShow(); };
+addEventListener('online', () => sync());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+setInterval(() => { if (!document.hidden) sync(); }, 60000);
+syShow(); if (syn.url) sync(syn.rev === undefined ? true : undefined);
+
 $('bk').innerHTML = Object.values(BK).map(([a,b])=>`<p><b>${a}</b>${b}</p>`).join('');
 drawLists();
 
