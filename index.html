@@ -657,17 +657,27 @@ function shShow(msg){
   $('shLive').hidden = !sh.url;
   $('shLive').textContent = !sh.on ? '分享進度：已關閉（到「行前」頁打開）' : t < LIVE_FROM ? '分享進度：05:00 起自動開始' : t > SHARE_TO ? '分享進度：已結束' : sh.err ? '分享進度：上傳失敗，有網路時會自動重試' : sh.sent ? '分享進度：已上傳 '+clock(sh.sent) : '分享進度：準備中…';
 }
-let shBusy = false;
+// one upload at a time: a change made while one is in flight is sent right after it, so the newest always lands last
+let shBusy = false, shAgain = false, shFlying = -1;
+const canShare = t => !!(sh.url && sh.on && t >= LIVE_FROM && t <= SHARE_TO);
+const payload = () => ({start:sec(live.start), marked:!!live.marked, pts:live.pts || [], ts:Date.now()});
 async function shareTick(force){
-  const t = Date.now(), ago = t - (sh.sent || 0);
-  if (!sh.url || !sh.on || shBusy || t < LIVE_FROM || t > SHARE_TO) return;
-  if (!(force && ago >= 10000) && !(sh.dirty && ago >= 20000) && ago < 60000) return;
-  shBusy = true;
-  try { await shPost({start:sec(live.start), marked:!!live.marked, pts:live.pts || [], ts:t}); sh.sent = t; sh.dirty = false; sh.err = false; }
+  const ago = Date.now() - (sh.sent || 0);
+  if (!canShare(Date.now())) return;
+  if (shBusy) { if (force) shAgain = true; return; }
+  if (!force && !(sh.dirty && ago >= 20000) && ago < 60000) return;
+  const v = sh.ver || 0;
+  shBusy = true; shAgain = false; shFlying = v;
+  try { await shPost(payload()); sh.sent = Date.now(); if ((sh.ver || 0) === v) sh.dirty = false; sh.err = false; }
   catch(e){ sh.err = true; }
-  finally { shBusy = false; saveSh(); shShow(); }
+  finally { shBusy = false; shFlying = -1; saveSh(); shShow(); if (shAgain) shareTick(true); }
 }
-function shareSoon(){ if (!sh.url) return; sh.dirty = true; saveSh(); shareTick(true); }
+function shareSoon(){ if (!sh.url) return; sh.ver = (sh.ver || 0) + 1; sh.dirty = true; saveSh(); shareTick(true); }
+// screen lock or app switch: hand anything unsent to the browser, which can finish it in the background
+function flushShare(){
+  if (!canShare(Date.now()) || !sh.dirty || shFlying === (sh.ver || 0)) return;
+  try { fetch(sh.url, {method:'POST', keepalive:true, headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:sh.key, ...payload()})}).catch(() => {}); } catch(e){}
+}
 $('shForm').onsubmit = async e => { e.preventDefault(); const u = $('shUrl').value.trim();
   if (!okUrl(u)) { toast('網址要是 https://script.google.com/…/exec'); return; }
   if (syn.url && u === syn.url) { toast('這是清單同步那支，請貼位置分享那支的網址'); return; }
@@ -683,7 +693,9 @@ $('shCopy').onclick = async () => { const u = watchLink();
   try { await navigator.clipboard.writeText(u); toast('已複製連結'); } catch(e){ toast('請手動複製下面的連結'); } };
 $('shTest').onclick = async () => { try { await shPost({test:Date.now()}); shShow('已送出。朋友打開連結，會看到「連線測試成功」。'); } catch(e){ shShow('測試失敗：'+e.message); } };
 $('shOff').onclick = () => { if (!confirm('移除位置分享？朋友的連結會停在最後一次上傳的位置。')) return; sh = {key:sh.key}; saveSh(); shShow(''); };
-if (!W) { shShow(); setInterval(() => { shareTick(); shShow(); }, 5000); addEventListener('online', () => shareTick(true)); }
+if (!W) { shShow(); setInterval(() => { shareTick(); shShow(); }, 5000); addEventListener('online', () => shareTick(true));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushShare(); else shareTick(true); });
+  addEventListener('pagehide', flushShare); }
 
 $('bk').innerHTML = Object.values(BK).map(([a,b])=>`<p><b>${a}</b>${b}</p>`).join('');
 drawLists();
