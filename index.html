@@ -136,6 +136,31 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 .snack button{background:transparent;border:0;color:var(--acc);font:inherit;font-weight:700;min-height:44px;padding:0 14px;cursor:pointer;flex:none}
 .bk p{margin:0;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
 .bk b{display:block}
+#watch{display:contents}
+.watching{padding-bottom:230px}
+#wKm{font-size:clamp(60px,18vw,104px)}
+.live{font-size:13px;display:flex;align-items:center;gap:6px}
+.live i{width:9px;height:9px;border-radius:50%;background:#fff;flex:none;animation:blink 1.4s infinite}
+.live.stale i{animation:none;opacity:.5}
+@keyframes blink{50%{opacity:.3}}
+.feed{position:fixed;right:max(12px,calc(50vw - 348px));bottom:calc(16px + env(safe-area-inset-bottom,0px));width:min(300px,calc(100vw - 24px));display:flex;flex-direction:column;align-items:flex-end;gap:6px;cursor:pointer;z-index:5;border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left}
+.b{background:var(--card);color:var(--ink);border-radius:18px 18px 4px 18px;padding:8px 14px;box-shadow:0 4px 16px rgba(0,0,0,.18);max-width:100%;transition:opacity .4s}
+.b time{font-weight:700;margin-right:6px}
+.b em{font-style:normal;color:var(--mute);font-size:13px}
+.b.safe{background:var(--ok);color:#fff}.b.warn{background:var(--bad);color:#fff}
+.b.safe em,.b.warn em{color:#fff;opacity:.85}
+.b.fade{opacity:.4}
+.b.new{animation:pop .35s ease-out}
+@keyframes pop{from{transform:translateY(12px) scale(.9);opacity:0}}
+.more{font-size:12px;color:var(--mute);background:var(--card);border-radius:999px;padding:2px 10px;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:10;display:flex;align-items:flex-end;justify-content:center}
+.sheet>div{background:var(--bg);width:min(720px,100%);max-height:80vh;border-radius:20px 20px 0 0;display:grid;grid-template-rows:auto minmax(0,1fr)}
+.sheet header{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.sheet header b{font-size:17px}
+.sheet header button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;cursor:pointer}
+.all{overflow-y:auto;padding:14px 16px calc(24px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.all .b{box-shadow:none;border:1px solid var(--line)}
+@media(prefers-reduced-motion:reduce){.live i,.b.new{animation:none}}
 </style>
 </head>
 <body>
@@ -170,6 +195,14 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
       <form class="add" id="syForm" style="border-top:0"><input id="syUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" aria-label="同步網址"><button class="btn pri">連線</button></form>
       <div class="line" style="margin-top:8px"><button class="btn" id="syNow" type="button">立即同步</button><button class="btn" id="syOff" type="button">停止同步</button></div>
       <p class="note" id="syNote"></p>
+    </details>
+    <details class="card" id="shBox"><summary>分享進度給朋友<span class="sub" id="shState">未設定</span></summary>
+      <p class="note">貼上「位置分享」那支 Apps Script 部署後的網址（結尾是 /exec），不是清單同步那支。只會上傳賽道上的公里數和時間，不會上傳經緯度。</p>
+      <form class="add" id="shForm" style="border-top:0"><input id="shUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" aria-label="位置分享網址"><button class="btn pri">連線</button></form>
+      <label class="chk" id="shOnL"><input type="checkbox" id="shOn"><span>比賽當天分享我的進度（05:00 起）</span></label>
+      <div class="line"><button class="btn" id="shCopy" type="button">傳連結給朋友</button><button class="btn" id="shTest" type="button">傳測試訊息</button><button class="btn" id="shOff" type="button">移除</button></div>
+      <p class="note" id="shNote"></p>
+      <p class="note" id="shLink" style="overflow-wrap:anywhere"></p>
     </details>
     <div class="card"><h2>賽日時間表</h2><ol class="tl" id="tl"></ol></div>
     <details class="card bk"><summary>備案<span class="sub">點開看</span></summary><div id="bk"></div></details>
@@ -234,6 +267,7 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
       <button class="btn pri" id="stNow">我現在過起點</button>
     </div>
     <p class="note" id="gpsNote">GPS：偵測中…</p>
+    <p class="note" id="shLive" hidden></p>
   </div>
 
   <div class="card">
@@ -247,7 +281,23 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     <p class="note">5 km 水站不停，之後每站停 30 秒。終點 2:55:40。還沒按「我現在過起點」前，先假設 07:15 過起點。關門時間依大會 2026 競賽規程，終點 10:15 關門；但規程另寫限時 180 分鐘、從鳴槍起算（10:00），超過可能沒有成績證明。</p>
   </div>
   </div>
+
+  <div id="watch" hidden>
+    <section class="bib">
+      <div class="row"><span class="live" id="wUpd"><i></i>讀取中…</span></div>
+      <div class="row" style="align-items:end">
+        <div><div class="lbl">已跑（估）</div><div class="km num" id="wKm">0.00<small>km</small></div></div>
+        <div style="text-align:right"><div class="lbl" id="wFinL">預計完賽</div><div class="elapsed num" id="wFin">--:--</div></div>
+      </div>
+      <div class="rail"><i id="wFill" style="width:0"></i></div>
+      <div class="src" id="wSrc"></div>
+    </section>
+    <div id="wMap"></div>
+    <p class="note">點右下角的動態可以看全部訊息。每 30 秒自動更新；標「（估）」的是依配速推算的。</p>
+  </div>
 </div>
+<button class="feed" id="feed" aria-label="查看全部動態" hidden></button>
+<div class="sheet" id="sheet" hidden><div><header><b>全部動態</b><button id="shClose">關閉</button></header><div class="all" id="all"></div></div></div>
 <div class="toast" id="toast"></div>
 <div class="snack" id="snack" hidden><span id="snackT"></span><button id="snackB">復原</button></div>
 
@@ -332,7 +382,8 @@ svg.innerHTML = LAND.map(([n,la,lo])=>{const [x,y]=geo(la,lo);return `<text x="$
 const KEY='tpm26-v2';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
 const save = () => { if (Date.now() < LIVE_FROM) return; try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
-const fresh = () => ({start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null});
+const fresh = () => ({start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null, pts:[]});
+const W = (location.hash.match(/^#w=(.+)$/) || [])[1]; // friend's watch link
 const live = Object.assign(fresh(), load());
 const sim = {start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false};
 let mode = Date.now() < RACE_FROM && !live.marked ? 'prep' : 'live';
@@ -574,6 +625,66 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) sync
 setInterval(() => { if (!document.hidden) sync(); }, 60000);
 syShow(); if (syn.url) sync(syn.rev === undefined ? true : undefined);
 
+// share progress with friends through a second Apps Script: only km along the course + time, never coordinates
+const HKEY = 'tpm26-share', SHARE_TO = GUN + 4.5*3600000;
+let sh = {}; try { sh = JSON.parse(localStorage.getItem(HKEY)) || {}; } catch(e){}
+const saveSh = () => { try { localStorage.setItem(HKEY, JSON.stringify(sh)); } catch(e){} };
+const sec = t => Math.round((t-GUN)/1000);
+const okUrl = u => /^https:\/\/script\.google\.com\/.+\/exec$/.test(u) || /^http:\/\/(127\.0\.0\.1|localhost)[:\/]/.test(u);
+const shId = u => (u.match(/^https:\/\/script\.google\.com\/macros\/s\/([\w-]+)\/exec$/) || [])[1];
+const watchLink = () => location.origin + location.pathname + '#w=' + (shId(sh.url) || encodeURIComponent(sh.url));
+function addPt(km, t, s){
+  const p = live.pts || (live.pts = []);
+  p.push([Math.round(km*100)/100, sec(t), s]);
+  if (p.length > 200) live.pts = p.filter((x,i) => x[2]!=='g' || i%2 || i > p.length-60);
+  shareSoon();
+}
+async function shPost(body){
+  const r = await fetch(sh.url, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({key:sh.key, ...body})});
+  if (!r.ok) throw new Error('HTTP '+r.status);
+  const d = await r.json();
+  if (!d || !d.ok) throw new Error(d && d.err==='owner' ? '這支 Apps Script 已經綁定別支手機（要換手機，請在 Apps Script 執行 reset）' : '回應格式不對');
+}
+function shShow(msg){
+  const t = Date.now();
+  $('shState').textContent = !sh.url ? '未設定' : !sh.on ? '已關閉' : t < LIVE_FROM ? '12/20 05:00 開始' : sh.err ? '上傳失敗' : sh.sent ? '已上傳 '+hhmm(sh.sent) : '已開啟';
+  $('shUrl').value = sh.url || '';
+  $('shOn').checked = !!sh.on;
+  for (const id of ['shOnL','shCopy','shOff']) $(id).hidden = !sh.url;
+  $('shTest').hidden = !sh.url || t >= LIVE_FROM;
+  if (msg !== undefined) $('shNote').textContent = msg;
+  $('shLink').textContent = sh.url ? '給朋友的連結：' + watchLink() : '';
+  $('shLive').hidden = !sh.url;
+  $('shLive').textContent = !sh.on ? '分享進度：已關閉（到「行前」頁打開）' : t < LIVE_FROM ? '分享進度：05:00 起自動開始' : t > SHARE_TO ? '分享進度：已結束' : sh.err ? '分享進度：上傳失敗，有網路時會自動重試' : sh.sent ? '分享進度：已上傳 '+clock(sh.sent) : '分享進度：準備中…';
+}
+let shBusy = false;
+async function shareTick(force){
+  const t = Date.now(), ago = t - (sh.sent || 0);
+  if (!sh.url || !sh.on || shBusy || t < LIVE_FROM || t > SHARE_TO) return;
+  if (!(force && ago >= 10000) && !(sh.dirty && ago >= 20000) && ago < 60000) return;
+  shBusy = true;
+  try { await shPost({start:sec(live.start), marked:!!live.marked, pts:live.pts || [], ts:t}); sh.sent = t; sh.dirty = false; sh.err = false; }
+  catch(e){ sh.err = true; }
+  finally { shBusy = false; saveSh(); shShow(); }
+}
+function shareSoon(){ if (!sh.url) return; sh.dirty = true; saveSh(); shareTick(true); }
+$('shForm').onsubmit = async e => { e.preventDefault(); const u = $('shUrl').value.trim();
+  if (!okUrl(u)) { toast('網址要是 https://script.google.com/…/exec'); return; }
+  if (syn.url && u === syn.url) { toast('這是清單同步那支，請貼位置分享那支的網址'); return; }
+  const prev = sh, key = sh.key || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2,'0')).join('');
+  sh = {url:u, key, on:true}; shShow('連線中…');
+  try { await shPost(Date.now() < LIVE_FROM ? {test:Date.now()} : {start:sec(live.start), marked:!!live.marked, pts:live.pts || [], ts:Date.now()}); saveSh(); shShow('已連上。按「傳連結給朋友」把連結傳出去。'); }
+  catch(err){ sh = prev; shShow('連不上：'+err.message+'。請確認網址正確、Apps Script 已部署成「所有人」可存取。'); }
+};
+$('shOn').onchange = () => { sh.on = $('shOn').checked; saveSh(); shShow(); shareTick(true); };
+$('shCopy').onclick = async () => { const u = watchLink();
+  try { if (navigator.share) { await navigator.share({title:'台北半馬・即時進度', url:u}); return; } }
+  catch(e){ if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(u); toast('已複製連結'); } catch(e){ toast('請手動複製下面的連結'); } };
+$('shTest').onclick = async () => { try { await shPost({test:Date.now()}); shShow('已送出。朋友打開連結，會看到「連線測試成功」。'); } catch(e){ shShow('測試失敗：'+e.message); } };
+$('shOff').onclick = () => { if (!confirm('移除位置分享？朋友的連結會停在最後一次上傳的位置。')) return; sh = {key:sh.key}; saveSh(); shShow(''); };
+if (!W) { shShow(); setInterval(() => { shareTick(); shShow(); }, 5000); addEventListener('online', () => shareTick(true)); }
+
 $('bk').innerHTML = Object.values(BK).map(([a,b])=>`<p><b>${a}</b>${b}</p>`).join('');
 drawLists();
 
@@ -663,17 +774,18 @@ const calib = km => {
   st.prev = {anchor: st.anchor, gpsCorr: st.gpsCorr};
   st.anchor = {km, t};
   if (mode==='live' && gps && Date.now()-gps.ts < 30000) st.gpsCorr = km - gps.km;
-  if (st===live) save(); render(); toast(`已校正：${km} km @ ${clock(t)}`);
+  if (st===live) { addPt(km, t, 'c'); save(); } render(); toast(`已校正：${km} km @ ${clock(t)}`);
 };
 const marks = [...new Set([...LEAVE.map(r=>r[0]), ...CUTS.slice(0,3).map(c=>c.km)])].sort((a,b)=>a-b);
 $('kms').innerHTML = marks.map(k => { const cut = CUTS.some(c=>c.km===k); return `<button class="${cut?'cut':''}" data-k="${k}"><span class="num">${k}</span><em>${cut?'關門點':WATER.includes(k)?'水站':'距離牌'}</em></button>`; }).join('');
 $('kms').onclick = ev => { const b = ev.target.closest('button'); if (b) calib(Number(b.dataset.k)); };
 $('kmGo').onclick = () => { const v = parseFloat($('kmIn').value); if (isNaN(v)) { toast('先輸入公里數'); return; } calib(v); $('kmIn').value=''; };
-$('undo').onclick = () => { const st=S(); if (!st.prev) { toast('沒有可以復原的校正'); return; } st.anchor=st.prev.anchor; st.gpsCorr=st.prev.gpsCorr; st.prev=null; if (st===live) save(); render(); toast('已復原上一次校正'); };
-const markStart = () => { const st=S(); st.start = now(); st.anchor=null; st.prev=null; st.gpsCorr=0; st.marked=true; if (st===live) save(); render(); toast('起點時間已設為 '+clock(st.start)); };
+$('undo').onclick = () => { const st=S(); if (!st.prev) { toast('沒有可以復原的校正'); return; } st.anchor=st.prev.anchor; st.gpsCorr=st.prev.gpsCorr; st.prev=null;
+  if (st===live) { const i = (live.pts||[]).map(x => x[2]).lastIndexOf('c'); if (i >= 0) live.pts.splice(i,1); save(); shareSoon(); } render(); toast('已復原上一次校正'); };
+const markStart = () => { const st=S(); st.start = now(); st.anchor=null; st.prev=null; st.gpsCorr=0; st.marked=true; st.pts=[]; if (st===live) { save(); shareSoon(); } render(); toast('起點時間已設為 '+clock(st.start)); };
 $('stNow').onclick = markStart;
 $('stTop').onclick = markStart;
-$('stIn').onchange = () => { const v=$('stIn').value; if(!v) return; const [h,m,s=0]=v.split(':').map(Number); const st=S(); st.start = GUN + ((h-7)*3600 + m*60 + s)*1000; st.marked=true; if (st===live) save(); render(); };
+$('stIn').onchange = () => { const v=$('stIn').value; if(!v) return; const [h,m,s=0]=v.split(':').map(Number); const st=S(); st.start = GUN + ((h-7)*3600 + m*60 + s)*1000; st.marked=true; if (st===live) { save(); shareSoon(); } render(); };
 
 let lock = null;
 $('wake').onclick = async () => {
@@ -697,17 +809,108 @@ function project(la, lo){
   }
   return best;
 }
-if (navigator.geolocation) {
+if (W) {} // friends' devices never ask for location
+else if (navigator.geolocation) {
   try {
     navigator.geolocation.watchPosition(pos => {
       const b = project(pos.coords.latitude, pos.coords.longitude);
-      if (b.dist < 250) { gps = {km:b.km, ts:Date.now()}; live.gpsLast = {km: Math.max(0,Math.min(TOTAL, b.km + live.gpsCorr)), t: Date.now()}; save(); $('gpsNote').textContent = `GPS：已連上（誤差約 ${Math.round(pos.coords.accuracy)} m）。仍建議經過距離牌時按一下校正。`; }
+      if (b.dist < 250) { gps = {km:b.km, ts:Date.now()}; live.gpsLast = {km: Math.max(0,Math.min(TOTAL, b.km + live.gpsCorr)), t: Date.now()};
+        const lastG = (live.pts||[]).filter(x => x[2]==='g').pop();
+        if (Date.now() >= LIVE_FROM && Date.now() >= live.start && (!lastG || sec(Date.now()) - lastG[1] >= 60)) addPt(live.gpsLast.km, Date.now(), 'g');
+        save(); $('gpsNote').textContent = `GPS：已連上（誤差約 ${Math.round(pos.coords.accuracy)} m）。仍建議經過距離牌時按一下校正。`; }
       else $('gpsNote').textContent = `GPS：已連上，但你離賽道 ${Math.round(b.dist)} m，暫時不用 GPS 推算。`;
       render();
     }, () => { $('gpsNote').textContent = 'GPS：這個頁面拿不到定位，改用「配速計畫 + 距離牌校正」推算。'; }, {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
   } catch(e) { $('gpsNote').textContent = 'GPS：無法使用，改用配速計畫推算。'; }
 } else $('gpsNote').textContent = 'GPS：無法使用，改用配速計畫推算。';
 
+// friend's view: the runner's confirmed points come from the share Apps Script; everything else is worked out here
+function startWatch(){
+  const raw = decodeURIComponent(W);
+  const url = /^https?:/.test(raw) ? (okUrl(raw) ? raw : '') : /^[\w-]+$/.test(raw) ? `https://script.google.com/macros/s/${raw}/exec` : '';
+  document.title = '台北半馬・即時進度';
+  document.querySelector('.modes').hidden = true;
+  $('prep').hidden = true; $('race').hidden = true; $('watch').hidden = false;
+  document.querySelector('.wrap').classList.add('watching');
+  $('wMap').appendChild(document.querySelector('.map'));
+  document.querySelector('.legend span:last-child').textContent = '跑者';
+  const CN = ['第 1 關門點','第 2 關門點','最後關門點'];
+  const MS = [[0,'經過 起跑'],[5,'經過 5K'],[7.1,0],[10,'經過 10K'],[TOTAL/2,'過半了！'],[11.1,1],[15,'經過 15K'],[17.9,2],[20,'經過 20K'],[TOTAL,'完賽！🎉']];
+  const tt = s => GUN + Number(s)*1000;
+  let D = null, err = '', shown = -1;
+  const ago = ms => ms < 60000 ? '不到 1 分鐘前' : ms < 3600000 ? Math.floor(ms/60000)+' 分鐘前' : clockHM(Date.now()-ms);
+  function work(T){
+    const start = D && D.start != null ? tt(D.start) : EXPECT, marked = !!(D && D.marked);
+    const C = marked ? [{km:0, t:start, s:'s'}] : [];
+    (D && Array.isArray(D.pts) ? D.pts : []).map(([k,s,src]) => ({km:Math.min(TOTAL, Number(k)), t:tt(s), s:String(src)}))
+      .filter(p => p.t >= start && p.t <= T && isFinite(p.km)).sort((a,b) => a.t-b.t)
+      .forEach(p => { // a km-sign tap overrides GPS points ahead of it; GPS never goes backwards
+        if (p.s==='c') { while (C.length && C[C.length-1].km > p.km) C.pop(); C.push(p); }
+        else if (!C.length || p.km >= C[C.length-1].km) C.push(p); });
+    const last = C[C.length-1];
+    const off = last ? (last.t - start)/1000 - P(last.km) : 0;
+    const eta = k => start + (P(k)+off)*1000;
+    const cross = k => { // [time, estimated?]
+      if (k === 0) return [start, !marked];
+      const j = C.findIndex(p => p.km >= k);
+      if (j < 0) return [eta(k), true];
+      const b = C[j], a = C[j-1];
+      if (!a) return [b.t - (P(b.km)-P(k))*1000, b.km - k > 0.3];
+      const f = (P(k)-P(a.km)) / ((P(b.km)-P(a.km)) || 1);
+      return [a.t + f*(b.t-a.t), !(b.km - k <= 0.3 || b.km - a.km <= 0.6)];
+    };
+    const ev = [];
+    if (D && D.test && !D.ts) ev.push({t:Number(D.test), txt:'連線測試成功', sub:'比賽當天 05:00 起會開始更新'});
+    if (D && D.ts) MS.forEach(([k,x]) => { const [t,est] = cross(k); if (t > T) return;
+      if (typeof x === 'string') { ev.push({t, est, txt:x}); return; }
+      const c = CUTS[x], m = Math.floor((c.at - t)/60000);
+      ev.push({t, est, txt:`通過 ${c.km}K（${CN[x]}）`});
+      ev.push(t <= c.at ? {t, est, safe:1, txt: est ? '應該安全了！' : '安全了！', sub: m >= 1 ? `比 ${c.t} 關門早 ${m} 分鐘` : `趕在 ${c.t} 關門前通過`}
+                        : {t, est, warn:1, txt: est ? '可能沒趕上關門' : '超過關門時間了', sub:`${c.t} 關門`});
+    });
+    ev.sort((a,b) => a.t-b.t);
+    const chip = (T-start)/1000, [ft, fest] = cross(TOTAL);
+    const done = !!(D && D.ts) && ft <= T;
+    const km = !D || !D.ts || chip <= 0 ? 0 : done ? TOTAL : Math.min(TOTAL, Math.max(last ? last.km : 0, Pinv(chip - off)));
+    return {km, ev, last, done, ft, fest, start};
+  }
+  const bub = (e, cls='') => `<div class="b${e.safe?' safe':''}${e.warn?' warn':''}${cls}"><time class="num">${clockHM(e.t).replace(/^0/,'')}</time>${e.txt}${e.est?'<em>（估）</em>':''}${e.sub?`<br><em>${e.sub}</em>`:''}</div>`;
+  function draw(){
+    const T = Date.now(), w = work(T), n = w.ev.length;
+    $('wKm').innerHTML = w.km.toFixed(2)+'<small>km</small>';
+    $('wFill').style.width = w.km/TOTAL*100+'%';
+    $('wFinL').textContent = w.done ? (w.fest ? '應已完賽（估）' : '完賽') : '預計完賽';
+    $('wFin').textContent = clockHM(w.ft);
+    const age = D && D.at ? T - Number(D.at) : null, stale = age != null && age > 180000 && !w.done && T > w.start;
+    $('wUpd').className = 'live' + (stale || err ? ' stale' : '');
+    $('wUpd').innerHTML = '<i></i>' + esc(err || (!D ? '讀取中…' : !D.ts ? (T < GUN ? '比賽 12/20 07:00 鳴槍，05:00 起開始更新' : '跑者還沒開始分享') : '最後更新 '+ago(age)));
+    $('wSrc').textContent = !D || !D.ts ? '' : stale ? '跑者手機可能鎖螢幕或沒訊號，位置改用配速推算' : w.last ? `最後確認：${w.last.km.toFixed(1)} km（${clockHM(w.last.t)}，${{s:'起跑',c:'距離牌',g:'GPS'}[w.last.s] || ''}）` : T < w.start ? `預計 ${clockHM(w.start)} 過起點` : '還沒收到確定的位置，依配速推算';
+    const [mx,my,mi] = at(w.km), [vx,vy] = V([mx,my]);
+    $('done').setAttribute('d', w.km>0 ? d([...pts.slice(0,mi),[vx,vy]]) : '');
+    for (const id of ['me','halo']) { $(id).setAttribute('cx',vx); $(id).setAttribute('cy',vy); }
+    const lastFour = w.ev.slice(-4);
+    $('feed').hidden = !n;
+    $('feed').innerHTML = (n > 4 ? `<span class="more">還有 ${n-4} 則・點開看全部</span>` : '')
+      + lastFour.map((e,i) => bub(e, (lastFour.length===4 && i===0 ? ' fade' : '') + (shown >= 0 && n > shown && i >= lastFour.length-(n-shown) ? ' new' : ''))).join('');
+    $('all').innerHTML = w.ev.map(e => bub(e)).join('');
+    shown = n;
+  }
+  async function pull(){
+    if (!url) { err = '連結不完整，請跟跑者要正確的連結'; return draw(); }
+    try { const r = await fetch(url, {cache:'no-store'}); if (!r.ok) throw 0; const j = await r.json(); if (j && typeof j === 'object') D = j; err = ''; }
+    catch(e){ err = '暫時讀不到最新位置，會自動重試'; }
+    draw();
+  }
+  $('feed').onclick = () => { $('sheet').hidden = false; const a = $('all'); a.scrollTop = a.scrollHeight; };
+  $('shClose').onclick = () => $('sheet').hidden = true;
+  $('sheet').onclick = e => { if (e.target === $('sheet')) $('sheet').hidden = true; };
+  draw(); pull();
+  setInterval(pull, 30000); setInterval(draw, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
+}
+
+if (W) startWatch();
+else {
 setMode(mode);
 // a page left open from earlier: drop test taps at 05:00, hand over to live at 06:50 (once each)
 let armed = Date.now() >= LIVE_FROM, handed = Date.now() >= RACE_FROM;
@@ -718,6 +921,7 @@ const tickNow = () => {
 };
 setInterval(tickNow, 1000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) tickNow(); });
+}
 }
 </script>
 </body>
