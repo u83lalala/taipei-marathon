@@ -139,6 +139,13 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 #watch{display:contents}
 .watching{padding-bottom:230px}
 #wKm{font-size:clamp(60px,18vw,104px)}
+.fin svg{width:100%;height:auto;display:block;margin:6px 0 2px;font-family:inherit}
+.fin .pulse{animation:blink 1.6s infinite}
+.fin .key{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute)}
+.fin .key i{display:inline-block;width:18px;vertical-align:middle;margin-right:4px;border-top:3px dashed var(--bad)}
+.fin .key i.bl{border-top:3px solid var(--blue);opacity:.7}
+.fin .key b{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;background:var(--blue);color:#fff;font-size:9px;margin-right:4px;vertical-align:middle}
+.fin .three{font-size:15px;margin-top:6px}
 .live{font-size:13px;display:flex;align-items:center;gap:6px}
 .live i{width:9px;height:9px;border-radius:50%;background:#fff;flex:none;animation:blink 1.4s infinite}
 .live.stale i{animation:none;opacity:.5}
@@ -294,6 +301,65 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
     </section>
     <div id="wMap"></div>
     <p class="note">點右下角的動態可以看全部訊息。每 30 秒自動更新；標「（估）」的是依配速推算的。</p>
+    <section class="card fin">
+      <h2>完賽後動線（依大會紙本地圖重畫的示意圖，上方是北）</h2>
+      <svg viewBox="0 0 406 452" role="img" aria-label="完賽後動線圖：終點在南京東路北側，衣保袋 17 號在小巨蛋北側，最後到暖身場">
+        <defs><marker id="arw" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--bad)"/></marker></defs>
+        <g fill="var(--road)">
+          <rect x="0" y="52" width="400" height="20"/><rect x="340" y="0" width="16" height="52"/>
+          <rect x="0" y="72" width="16" height="380"/><rect x="384" y="72" width="16" height="380"/><rect x="16" y="432" width="368" height="20"/>
+        </g>
+        <g font-size="10" fill="var(--mute)" text-anchor="middle">
+          <text x="290" y="66">南京東路四段</text><text x="200" y="446">八德路三段</text>
+          <text x="330" y="16" text-anchor="end">健康路</text>
+          <text transform="translate(11 280) rotate(-90)">敦化北路</text><text transform="translate(389 280) rotate(90)">北寧路</text>
+          <text x="14" y="22" font-weight="700" fill="var(--ink)">N↑</text>
+        </g>
+        <g fill="var(--line)">
+          <rect x="60" y="122" width="120" height="128" rx="40"/>
+          <rect x="205" y="100" width="55" height="60" rx="4"/><rect x="266" y="100" width="60" height="60" rx="4"/>
+          <rect x="205" y="192" width="165" height="222" rx="80"/>
+          <rect x="175" y="290" width="24" height="125" rx="3"/>
+        </g>
+        <g font-size="11" fill="var(--ink)" text-anchor="middle">
+          <text x="120" y="190">臺北小巨蛋</text><text x="232" y="134">網球場</text><text x="296" y="134">體育館</text>
+          <text x="287" y="298">臺北田徑場</text><text x="287" y="314" font-size="9" fill="var(--mute)">全馬終點・全馬衣保</text>
+          <text transform="translate(190 352) rotate(90)" font-size="9" fill="var(--mute)">松山運動中心</text>
+        </g>
+        <rect x="20" y="110" width="14" height="300" rx="3" fill="var(--accsoft)"/>
+        <text transform="translate(27 260) rotate(-90)" font-size="9" fill="var(--mute)" text-anchor="middle">半馬衣保 23–37</text>
+        <path d="M384 84H196V192L222 222" fill="none" stroke="var(--blue)" stroke-width="2.5" opacity=".7"/>
+        <rect x="50" y="285" width="118" height="135" rx="55" fill="var(--ok)" fill-opacity=".16" stroke="var(--ok)" stroke-width="3"/>
+        <text x="109" y="340" font-size="11" font-weight="700" fill="var(--ink)" text-anchor="middle">臺北田徑暖身場</text>
+        <text x="109" y="398" font-size="10" fill="var(--ok)" font-weight="700" text-anchor="middle">可能在這會合</text>
+        <rect x="30" y="76" width="150" height="14" rx="3" fill="var(--accsoft)" stroke="var(--acc)"/>
+        <rect x="80" y="76" width="16.7" height="14" fill="var(--acc)"/>
+        <rect class="pulse" x="76" y="72" width="24.7" height="22" rx="4" fill="none" stroke="var(--acc)" stroke-width="3"/>
+        <text x="88.3" y="87" font-size="10" font-weight="700" fill="#fff" text-anchor="middle">17</text>
+        <text x="80" y="110" font-size="10" fill="var(--ink)">半馬衣保 14–22，我在 17 號</text>
+        <path d="M356 44H44V298L58 306" fill="none" stroke="var(--bad)" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#arw)"/>
+        <path d="M210 44H196" fill="none" stroke="var(--bad)" stroke-width="2.5" marker-end="url(#arw)"/><path d="M44 200V214" fill="none" stroke="var(--bad)" stroke-width="2.5" marker-end="url(#arw)"/>
+        <rect x="358" y="34" width="38" height="18" rx="4" fill="var(--acc)"/>
+        <rect class="pulse" x="353" y="29" width="48" height="28" rx="7" fill="none" stroke="var(--acc)" stroke-width="3"/>
+        <text x="377" y="47" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">終點</text>
+        <g font-size="9" font-weight="700" fill="#fff" text-anchor="middle">
+          <circle cx="170" cy="24" r="7" fill="var(--blue)"/><text x="170" y="27">1</text>
+          <circle cx="290" cy="24" r="7" fill="var(--blue)"/><text x="290" y="27">5</text>
+          <circle cx="174" cy="124" r="7" fill="var(--blue)"/><text x="174" y="127">2</text>
+        </g>
+        <g font-size="12" font-weight="700" fill="#fff" text-anchor="middle">
+          <circle cx="377" cy="14" r="10" fill="var(--acc)"/><text x="377" y="18">1</text>
+          <circle cx="64" cy="106" r="10" fill="var(--acc)"/><text x="64" y="110">2</text>
+          <circle cx="109" cy="368" r="10" fill="var(--ok)"/><text x="109" y="372">3</text>
+        </g>
+      </svg>
+      <div class="key"><span><i></i>半馬跑者完賽後動線</span><span><i class="bl"></i>全馬賽道</span><span><b>5</b>捷運小巨蛋站出口</span></div>
+      <ol class="three">
+        <li>終點位置在南京東路北側（地圖右上）。</li>
+        <li>結束後我的衣保袋在 17 號，在小巨蛋北側（地圖左上）。</li>
+        <li>跑者最後會被引導到暖身場，可能可以在那裡會合（地圖左下）。</li>
+      </ol>
+    </section>
   </div>
 </div>
 <button class="feed" id="feed" aria-label="查看全部動態" hidden></button>
