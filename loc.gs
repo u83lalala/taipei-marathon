@@ -1,4 +1,4 @@
-// 台北半馬進度表：位置分享（第 2 版，加上 Siri 回報）
+// 台北半馬進度表：位置分享（第 3 版，Siri 回報過點和抱怨）
 // 到 script.google.com 新增一個專案，貼上這整段，部署成網頁應用程式（執行身分：我；存取權：所有人）。
 // 更新程式：貼上後按「部署 → 管理部署作業 → 鉛筆（編輯）→ 版本選「新版本」→ 部署」，網址不會變。不要選「新增部署作業」。
 // 第一支連上的手機會綁定這支腳本，之後只有那支手機能上傳。
@@ -12,12 +12,14 @@ const TOTAL = 21.0975;
 const FASTEST = 360; // 每公里最快秒數：比這還快就當作 Siri 聽錯
 const CUTS = {'7.1': '08:15', '11.1': '08:49', '17.9': '09:47'};
 
-// 不帶參數：朋友的畫面來讀進度。帶 k 和 km：Siri 捷徑回報過點，回一句話給 Siri 唸。
+// 不帶參數：朋友的畫面來讀進度。帶 k 和 km：Siri 捷徑回報過點。帶 k 和 say：傳一句話給朋友。後兩種都回一句話給 Siri 唸。
 function doGet(e) {
   const q = (e && e.parameter) || {};
   if (q.km !== undefined) return say(siri(q));
-  const o = merged(PropertiesService.getScriptProperties());
+  if (q.say !== undefined) return say(talk(q));
+  const props = PropertiesService.getScriptProperties(), o = merged(props);
   o.v = 2;
+  o.says = says(props);
   return out(o);
 }
 
@@ -31,10 +33,14 @@ function doPost(e) {
     if (!body.key) return out({ok: false, err: 'key'});
     if (owner && owner !== body.key) return out({ok: false, err: 'owner'});
     if (!owner) props.setProperty('owner', body.key);
+    if (body.del) { // 刪掉一句話，不動進度
+      props.deleteProperty('say' + Number(body.del));
+      return out({ok: true, says: says(props)});
+    }
     delete body.key;
     body.at = Date.now();
     props.setProperty('data', JSON.stringify(body));
-    return out({ok: true, v: 2, siri: list(props)});
+    return out({ok: true, v: 2, siri: list(props), says: says(props)});
   } finally {
     lock.releaseLock();
   }
@@ -42,6 +48,34 @@ function doPost(e) {
 
 function list(props) {
   return JSON.parse(props.getProperty('siri') || '[]');
+}
+
+// 抱怨一句存一格（指令碼屬性一格最多 9KB），和進度完全分開：[[時間, 文字], ...]
+function says(props) {
+  const all = props.getProperties();
+  return Object.keys(all).filter(function (k) { return /^say\d+$/.test(k); })
+    .map(function (k) { return [Number(k.slice(3)), all[k]]; })
+    .sort(function (a, b) { return a[0] - b[0]; });
+}
+
+function talk(q) {
+  const now = Date.now(), props = PropertiesService.getScriptProperties();
+  const text = Array.from(String(q.say).replace(/\s+/g, ' ').trim()).slice(0, 100).join('');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const owner = props.getProperty('owner');
+    if (!owner) return '手機還沒連線，沒有傳出';
+    if (q.k !== token(owner)) return '網址不對，請重新複製';
+    if (!text) return '沒聽到內容，沒有傳出';
+    if (now < OPEN) return '測試成功，' + text + '。比賽當天五點起才會傳給朋友';
+    if (now > CLOSE) return '比賽已經結束，沒有傳出';
+    if (says(props).length >= 100) return '已經抱怨一百次了，沒有傳出';
+    props.setProperty('say' + now, text);
+    return '收到，' + text;
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // 手機上傳的進度，加上手機還沒抓回去的 Siri 回報（手機抓過的會列在 seen，之後以手機為準）
@@ -97,7 +131,7 @@ function siri(q) {
   }
 }
 
-// Siri 捷徑用的密碼，由手機的金鑰算出來，只能回報過點
+// Siri 捷徑用的密碼，由手機的金鑰算出來，只能回報過點和傳話
 function token(owner) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, owner + ':siri')
     .map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 24);
