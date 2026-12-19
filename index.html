@@ -774,7 +774,7 @@ $('shCopy').onclick = async () => { const u = watchLink();
 $('shTest').onclick = async () => { try { await shPost({test:Date.now()}); shShow('已送出。朋友打開連結，會看到「連線測試成功」。'); } catch(e){ shShow('測試失敗：'+e.message); } };
 $('shOff').onclick = () => { if (!confirm('移除位置分享？朋友的連結會停在最後一次上傳的位置。')) return; sh = {key:sh.key}; saveSh(); shShow(''); };
 // Siri shortcuts: one URL per point, carrying a token that can only report points
-const SIRI = [['馬拉松起跑',0],['馬拉松過五K',5],['馬拉松第一關',7.1],['馬拉松過十K',10],['馬拉松第二關',11.1],['馬拉松過十五K',15],['馬拉松第三關',17.9],['馬拉松過二十K',20],['馬拉松完賽',TOTAL]];
+const siriList = () => [['台北馬起點',0], ...marks.map(k => [`台北馬${k}K`, k])]; // same points as the km-sign buttons
 $('siBox').ontoggle = async () => { if (!$('siBox').open) return;
   $('siList').hidden = true; $('siNote').textContent = '檢查中…';
   try { const r = await fetch(sh.url, {cache:'no-store'}), j = await r.json();
@@ -782,7 +782,7 @@ $('siBox').ontoggle = async () => { if (!$('siBox').open) return;
     const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sh.key+':siri'));
     const k = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2,'0')).join('').slice(0,24);
     $('siNote').textContent = '每個點做一個捷徑：名稱照左邊取，放「取得 URL 的內容」（貼上複製的網址）和「朗讀文字」（選 URL 的內容）。網址不要給別人。';
-    $('siList').innerHTML = SIRI.map(([n,km]) => `<div class="chk" style="cursor:default;justify-content:space-between"><span>${n}</span><button class="btn" type="button" style="margin:5px 0" data-u="${esc(sh.url+'?k='+k+'&km='+km)}">複製網址</button></div>`).join('');
+    $('siList').innerHTML = siriList().map(([n,km]) => `<div class="chk" style="cursor:default;justify-content:space-between"><span>${n}</span><button class="btn" type="button" style="margin:5px 0" data-u="${esc(sh.url+'?k='+k+'&km='+km)}">複製網址</button></div>`).join('');
     $('siList').hidden = false;
   } catch(e){ $('siNote').textContent = '讀不到 Apps Script，請確認網路後再打開一次。'; } };
 $('siList').onclick = async ev => { const b = ev.target.closest('button'); if (!b) return;
