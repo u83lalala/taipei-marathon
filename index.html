@@ -774,7 +774,7 @@ $('shCopy').onclick = async () => { const u = watchLink();
 $('shTest').onclick = async () => { try { await shPost({test:Date.now()}); shShow('已送出。朋友打開連結，會看到「連線測試成功」。'); } catch(e){ shShow('測試失敗：'+e.message); } };
 $('shOff').onclick = () => { if (!confirm('移除位置分享？朋友的連結會停在最後一次上傳的位置。')) return; sh = {key:sh.key}; saveSh(); shShow(''); };
 // Siri shortcuts: one URL per point, carrying a token that can only report points
-const siriList = () => [['台北馬起點',0], ...marks.map(k => [`台北馬${k}K`, k])]; // same points as the km-sign buttons
+const siriList = () => [['台北馬起點',0], ...marks.map(k => [`台北馬${k}K`, k]), ['台北馬終點', TOTAL]]; // the km-sign buttons plus start and finish
 $('siBox').ontoggle = async () => { if (!$('siBox').open) return;
   $('siList').hidden = true; $('siNote').textContent = '檢查中…';
   try { const r = await fetch(sh.url, {cache:'no-store'}), j = await r.json();
