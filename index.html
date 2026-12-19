@@ -208,6 +208,10 @@ summary:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
       <div class="line"><button class="btn" id="shCopy" type="button">傳連結給朋友</button><button class="btn" id="shTest" type="button">傳測試訊息</button><button class="btn" id="shOff" type="button">移除</button></div>
       <p class="note" id="shNote"></p>
       <p class="note" id="shLink" style="overflow-wrap:anywhere"></p>
+      <details id="siBox" hidden><summary class="chk"><b>用 Siri 回報過點</b></summary>
+        <p class="note" id="siNote"></p>
+        <div id="siList" hidden></div>
+      </details>
     </details>
     <div class="card"><h2>賽日時間表</h2><ol class="tl" id="tl"></ol></div>
     <details class="card bk"><summary>備案<span class="sub">點開看</span></summary><div id="bk"></div></details>
@@ -440,7 +444,7 @@ svg.innerHTML = LAND.map(([n,la,lo])=>{const [x,y]=geo(la,lo);return `<text x="$
 const KEY='tpm26-v2';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e){ return {}; } };
 const save = () => { if (Date.now() < LIVE_FROM) return; try { localStorage.setItem(KEY, JSON.stringify(live)); } catch(e){} };
-const fresh = () => ({start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null, pts:[]});
+const fresh = () => ({start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false, gpsLast:null, pts:[], seen:[]});
 const W = (location.hash.match(/^#w=(.+)$/) || [])[1]; // friend's watch link
 const live = Object.assign(fresh(), load());
 const sim = {start:EXPECT, anchor:null, prev:null, gpsCorr:0, marked:false};
@@ -702,6 +706,23 @@ async function shPost(body){
   if (!r.ok) throw new Error('HTTP '+r.status);
   const d = await r.json();
   if (!d || !d.ok) throw new Error(d && d.err==='owner' ? '這支 Apps Script 已經綁定別支手機（要換手機，請在 Apps Script 執行 reset）' : '回應格式不對');
+  return d;
+}
+// points reported through Siri arrive in the upload's reply; each one counts as a km-sign tap at the time it was said
+function takeSiri(list){
+  const seen = live.seen || (live.seen = []);
+  const add = (Array.isArray(list) ? list : []).filter(p => !seen.includes(p[1])).sort((a,b) => a[1]-b[1]);
+  if (!add.length || Date.now() < LIVE_FROM) return;
+  for (const [k,s] of add) { const km = Math.min(TOTAL, Number(k)), t = GUN + Number(s)*1000;
+    seen.push(s);
+    if (!km) { if (!live.marked || t > live.start) { live.start = t; live.marked = true; } continue; }
+    if (t < live.start) continue;
+    (live.pts || (live.pts = [])).push([Math.round(km*100)/100, s, 'c']);
+    if (live.anchor && live.anchor.t > t) continue;
+    live.prev = {anchor: live.anchor, gpsCorr: live.gpsCorr};
+    live.anchor = {km, t};
+    if (gps && Math.abs(gps.ts - t) < 15000) live.gpsCorr = km - gps.km; }
+  save(); render(); toast('已補上 Siri 回報的點'); shareSoon();
 }
 function shShow(msg){
   const t = Date.now();
@@ -712,21 +733,22 @@ function shShow(msg){
   $('shTest').hidden = !sh.url || t >= LIVE_FROM;
   if (msg !== undefined) $('shNote').textContent = msg;
   $('shLink').textContent = sh.url ? '給朋友的連結：' + watchLink() : '';
+  $('siBox').hidden = !sh.url;
   $('shLive').hidden = !sh.url;
   $('shLive').textContent = !sh.on ? '分享進度：已關閉（到「行前」頁打開）' : t < LIVE_FROM ? '分享進度：05:00 起自動開始' : t > SHARE_TO ? '分享進度：已結束' : sh.err ? '分享進度：上傳失敗，有網路時會自動重試' : sh.sent ? '分享進度：已上傳 '+clock(sh.sent) : '分享進度：準備中…';
 }
 // one upload at a time: a change made while one is in flight is sent right after it, so the newest always lands last
 let shBusy = false, shAgain = false, shFlying = -1;
 const canShare = t => !!(sh.url && sh.on && t >= LIVE_FROM && t <= SHARE_TO);
-const payload = () => ({start:sec(live.start), marked:!!live.marked, pts:live.pts || [], ts:Date.now()});
+const payload = () => ({start:sec(live.start), marked:!!live.marked, pts:live.pts || [], seen:live.seen || [], ts:Date.now()});
 async function shareTick(force){
   const ago = Date.now() - (sh.sent || 0);
   if (!canShare(Date.now())) return;
   if (shBusy) { if (force) shAgain = true; return; }
-  if (!force && !(sh.dirty && ago >= 20000) && ago < 60000) return;
+  if (!force && !(sh.dirty && ago >= 20000) && ago < 30000) return;
   const v = sh.ver || 0;
   shBusy = true; shAgain = false; shFlying = v;
-  try { await shPost(payload()); sh.sent = Date.now(); if ((sh.ver || 0) === v) sh.dirty = false; sh.err = false; }
+  try { const d = await shPost(payload()); sh.sent = Date.now(); if ((sh.ver || 0) === v) sh.dirty = false; sh.err = false; takeSiri(d.siri); }
   catch(e){ sh.err = true; }
   finally { shBusy = false; shFlying = -1; saveSh(); shShow(); if (shAgain) shareTick(true); }
 }
@@ -741,7 +763,7 @@ $('shForm').onsubmit = async e => { e.preventDefault(); const u = $('shUrl').val
   if (syn.url && u === syn.url) { toast('這是清單同步那支，請貼位置分享那支的網址'); return; }
   const prev = sh, key = sh.key || [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2,'0')).join('');
   sh = {url:u, key, on:true}; shShow('連線中…');
-  try { await shPost(Date.now() < LIVE_FROM ? {test:Date.now()} : {start:sec(live.start), marked:!!live.marked, pts:live.pts || [], ts:Date.now()}); saveSh(); shShow('已連上。按「傳連結給朋友」把連結傳出去。'); }
+  try { await shPost(Date.now() < LIVE_FROM ? {test:Date.now()} : payload()); saveSh(); shShow('已連上。按「傳連結給朋友」把連結傳出去。'); }
   catch(err){ sh = prev; shShow('連不上：'+err.message+'。請確認網址正確、Apps Script 已部署成「所有人」可存取。'); }
 };
 $('shOn').onchange = () => { sh.on = $('shOn').checked; saveSh(); shShow(); shareTick(true); };
@@ -751,6 +773,20 @@ $('shCopy').onclick = async () => { const u = watchLink();
   try { await navigator.clipboard.writeText(u); toast('已複製連結'); } catch(e){ toast('請手動複製下面的連結'); } };
 $('shTest').onclick = async () => { try { await shPost({test:Date.now()}); shShow('已送出。朋友打開連結，會看到「連線測試成功」。'); } catch(e){ shShow('測試失敗：'+e.message); } };
 $('shOff').onclick = () => { if (!confirm('移除位置分享？朋友的連結會停在最後一次上傳的位置。')) return; sh = {key:sh.key}; saveSh(); shShow(''); };
+// Siri shortcuts: one URL per point, carrying a token that can only report points
+const SIRI = [['馬拉松起跑',0],['馬拉松過五K',5],['馬拉松第一關',7.1],['馬拉松過十K',10],['馬拉松第二關',11.1],['馬拉松過十五K',15],['馬拉松第三關',17.9],['馬拉松過二十K',20],['馬拉松完賽',TOTAL]];
+$('siBox').ontoggle = async () => { if (!$('siBox').open) return;
+  $('siList').hidden = true; $('siNote').textContent = '檢查中…';
+  try { const r = await fetch(sh.url, {cache:'no-store'}), j = await r.json();
+    if (j.v !== 2) { $('siNote').textContent = '「位置分享」那支 Apps Script 還是舊版。請先貼上新程式，用「管理部署作業 → 編輯 → 新版本」更新，再打開這裡。'; return; }
+    const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(sh.key+':siri'));
+    const k = [...new Uint8Array(h)].map(b => b.toString(16).padStart(2,'0')).join('').slice(0,24);
+    $('siNote').textContent = '每個點做一個捷徑：名稱照左邊取，放「取得 URL 的內容」（貼上複製的網址）和「朗讀文字」（選 URL 的內容）。網址不要給別人。';
+    $('siList').innerHTML = SIRI.map(([n,km]) => `<div class="chk" style="cursor:default;justify-content:space-between"><span>${n}</span><button class="btn" type="button" style="margin:5px 0" data-u="${esc(sh.url+'?k='+k+'&km='+km)}">複製網址</button></div>`).join('');
+    $('siList').hidden = false;
+  } catch(e){ $('siNote').textContent = '讀不到 Apps Script，請確認網路後再打開一次。'; } };
+$('siList').onclick = async ev => { const b = ev.target.closest('button'); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.u); toast('已複製'); } catch(e){ prompt('請手動複製', b.dataset.u); } };
 if (!W) { shShow(); setInterval(() => { shareTick(); shShow(); }, 5000); addEventListener('online', () => shareTick(true));
   document.addEventListener('visibilitychange', () => { if (document.hidden) flushShare(); else shareTick(true); });
   addEventListener('pagehide', flushShare); }
